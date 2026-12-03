@@ -376,17 +376,17 @@ class RepositorioLIS:
             self.exportar_caras_csv()
         return borrado
 
-    def obtener_persona(self, nombre_o_id: str) -> dict[str, Any] | None:
+    def obtener_persona(self, nombre_o_id: str, modelo: str = "vggface2") -> dict[str, Any] | None:
         with self._conectar() as conn:
             fila = conn.execute(
                 """
                 SELECT p.*, COUNT(e.id) AS cantidad_embeddings
                 FROM personas p
-                LEFT JOIN embeddings e ON e.persona_id = p.id AND e.modelo = 'vggface2'
+                LEFT JOIN embeddings e ON e.persona_id = p.id AND e.modelo = ?
                 WHERE (p.id = ? OR lower(p.nombre) = lower(?)) AND p.activo = 1
                 GROUP BY p.id
                 """,
-                (nombre_o_id, nombre_o_id),
+                (modelo, nombre_o_id, nombre_o_id),
             ).fetchone()
             return dict(fila) if fila else None
 
@@ -396,7 +396,7 @@ class RepositorioLIS:
             return perfil
         return None
 
-    def buscar_por_pin(self, pin: str) -> tuple[dict[str, Any] | None, str | None]:
+    def buscar_por_pin(self, pin: str, modelo: str = "vggface2") -> tuple[dict[str, Any] | None, str | None]:
         """Busca un integrante activo únicamente por su PIN personal."""
         pin_limpio = str(pin).strip()
         if not pin_limpio:
@@ -406,11 +406,11 @@ class RepositorioLIS:
                 """
                 SELECT p.*, COUNT(e.id) AS cantidad_embeddings
                 FROM personas p
-                LEFT JOIN embeddings e ON e.persona_id = p.id AND e.modelo = 'vggface2'
+                LEFT JOIN embeddings e ON e.persona_id = p.id AND e.modelo = ?
                 WHERE p.pin = ? AND p.activo = 1
                 GROUP BY p.id
                 """,
-                (pin_limpio,),
+                (modelo, pin_limpio),
             ).fetchall()
         if not filas:
             return None, "PIN incorrecto."
@@ -418,18 +418,19 @@ class RepositorioLIS:
             return None, "PIN compartido por varios perfiles; asigná un PIN único en Padrón."
         return dict(filas[0]), None
 
-    def listar_personas(self) -> list[dict[str, Any]]:
+    def listar_personas(self, modelo: str = "vggface2") -> list[dict[str, Any]]:
         with self._conectar() as conn:
             filas = conn.execute(
                 """
                 SELECT p.id, p.nombre, p.rol, p.proyecto, p.pin, p.consentimiento,
                        p.fecha_alta, COUNT(e.id) AS cantidad_embeddings
                 FROM personas p
-                LEFT JOIN embeddings e ON e.persona_id = p.id AND e.modelo = 'vggface2'
+                LEFT JOIN embeddings e ON e.persona_id = p.id AND e.modelo = ?
                 WHERE p.activo = 1
                 GROUP BY p.id
                 ORDER BY p.nombre ASC
-                """
+                """,
+                (modelo,),
             ).fetchall()
             return [dict(f) for f in filas]
 
@@ -783,6 +784,14 @@ class RepositorioLIS:
                 item["meta"] = {}
             res.append(item)
         return res
+
+    def firma_eventos(self) -> tuple[int, int]:
+        """Devuelve ``(cantidad, ultimo_seq)`` para invalidación O(1) de cachés de eventos."""
+        with self._conectar() as conn:
+            fila = conn.execute(
+                "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM eventos"
+            ).fetchone()
+            return (int(fila[0]), int(fila[1]))
 
     def exportar_caras_csv(self) -> None:
         """Reescribe caras.csv de forma limpia desde SQLite (sin duplicados basura)."""

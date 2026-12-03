@@ -270,6 +270,13 @@ def test_telemetria_shadow_y_endpoints_portero(tmp_path: Path, monkeypatch: pyte
         assert data_shadow["registros"][0]["decision_shadow"] == "pin_contingencia"
         assert data_shadow["registros"][0]["persona_id"] == "Jonas"
 
+        with urllib.request.urlopen(f"http://127.0.0.1:{puerto}/kiosco", timeout=3) as resp_k:
+            assert resp_k.status == 200
+            html_kiosco = resp_k.read().decode("utf-8")
+        assert "LIS KIOSCO" in html_kiosco
+        for prohibido in ("=>", "const ", "let ", "async ", "fetch(", "display: grid", "var(--"):
+            assert prohibido not in html_kiosco
+
         # 2. Rollback HTTP via POST /perfiles/revertir_anclas
         req_rb = urllib.request.Request(
             f"http://127.0.0.1:{puerto}/perfiles/revertir_anclas",

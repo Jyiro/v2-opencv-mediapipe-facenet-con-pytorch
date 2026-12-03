@@ -98,8 +98,9 @@ opencv-mediapipe-facenet-con-pytorch/
 | Ítem | Cantidad | Notas |
 |---|---|---|
 | **Grove Starter Kit Plus – Intel IoT Edition, Gen 1** | 4 o más (en cajas, con USB) | Ver contenido abajo |
-| **Intel Galileo** | Las que vienen con los kits | **VERIFICAR** generación (Gen 1/2), imagen de Linux cargada, si trae Python/Node, y si mantiene la hora sin corriente (RTC con pila) |
+| **Intel Galileo** | 2 cajas llenas (box 4) + las de los kits | **VERIFICAR** generación (Gen 1/2), imagen de Linux cargada, si trae Python/Node, y si mantiene la hora sin corriente (RTC con pila) |
 | **Arduino UNO (clones)** | Una caja bastante llena (cajón 6) | Hay al menos dos variantes: una con ATmega328P en DIP y otra con ATmega328P SMD y probable CH340 como USB-serie (puede requerir driver). **VERIFICAR** con un "blink" cada placa |
+| **Microsoft Kinect v1 (Xbox 360)** | 1 (box 4) | Cámara RGB + Profundidad (luz estructurada) + IR vía `libfreenect` (USB 2.0) en Linux. Útil para pruebas de anti-spoofing 3D y filtrado por distancia en el LIS (verificar si incluye el adaptador USB + fuente 12V) |
 | **Tablets Intel** | Algunas, muy viejas | **VERIFICAR** marca, modelo, sistema operativo, cámara y navegador. Son x86 |
 | **Servidor** | 1, no 24/7 | **VERIFICAR** sistema operativo, RAM, CPU/GPU. Una persona lo enciende/apaga |
 | Dron/LEGO | Posible, sin confirmar | **Fuera de alcance** por ahora |

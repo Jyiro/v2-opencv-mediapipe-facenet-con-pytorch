@@ -219,3 +219,5 @@ datos/*.jsonl
 datos/*.txt
 datos/backups/
 !datos/.gitkeep
+datos/pruebas_locales/
+modelos_onnx/

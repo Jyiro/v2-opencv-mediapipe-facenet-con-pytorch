@@ -27,6 +27,7 @@ from nucleo.eventos import ahora_iso, crear_evento, derivar_estado, validar_even
 
 RUTA_JSONL = PROYECTO_DIR / "datos" / "portero_eventos.jsonl"
 RUTA_TABLERO = PROYECTO_DIR / "tablero" / "index.html"
+RUTA_KIOSCO = PROYECTO_DIR / "tablero" / "kiosco.html"
 RUTA_FRAME = PROYECTO_DIR / "datos" / "ultimo_frame.jpg"
 
 repositorio = RepositorioLIS()
@@ -138,50 +139,73 @@ class ServidorPortero:
             self.httpd.server_close()
 
 
+_sync_cache_lock = threading.Lock()
+_sync_cache_clave: tuple[Any, ...] | None = None
+_sync_cache_eventos: list[dict[str, Any]] = []
+
+
 def asegurar_jsonl_sincronizado() -> list[dict[str, Any]]:
     """
     Lee portero_eventos.jsonl y garantiza sincronía bidireccional con SQLite
     para que tanto eventos de cámara como del Portero estén siempre unificados.
     """
+    global _sync_cache_clave, _sync_cache_eventos
     ruta_jsonl = _gestor_portero.ruta_jsonl
     ruta_jsonl.parent.mkdir(parents=True, exist_ok=True)
     if not ruta_jsonl.exists():
         ruta_jsonl.touch()
 
-    eventos_db = repositorio.listar_eventos(desde_seq=0, limite=5000)
-    ids_db: set[str] = {ev["id"] for ev in eventos_db if "id" in ev}
+    with _sync_cache_lock:
+        st = ruta_jsonl.stat()
+        firma_db = repositorio.firma_eventos()
+        clave_actual = (id(repositorio), str(ruta_jsonl), st.st_mtime_ns, st.st_size, *firma_db)
+        if _sync_cache_clave == clave_actual:
+            return list(_sync_cache_eventos)
 
-    eventos_jsonl: list[dict[str, Any]] = []
-    ids_jsonl: set[str] = set()
+        eventos_db = repositorio.listar_eventos(desde_seq=0, limite=5000)
+        ids_db: set[str] = {ev["id"] for ev in eventos_db if "id" in ev}
 
-    with open(ruta_jsonl, "r", encoding="utf-8") as f:
-        for linea in f:
-            linea = linea.strip()
-            if not linea:
-                continue
-            try:
-                ev = json.loads(linea)
-                if validar_evento(ev) and ev["id"] not in ids_jsonl:
-                    eventos_jsonl.append(ev)
-                    ids_jsonl.add(ev["id"])
-                    if ev["id"] not in ids_db:
-                        repositorio.registrar_evento(ev)
-                        ids_db.add(ev["id"])
-            except Exception:
-                continue
+        eventos_jsonl: list[dict[str, Any]] = []
+        ids_jsonl: set[str] = set()
 
-    nuevos_para_jsonl = [ev for ev in eventos_db if ev["id"] not in ids_jsonl]
+        with open(ruta_jsonl, "r", encoding="utf-8") as f:
+            for linea in f:
+                linea = linea.strip()
+                if not linea:
+                    continue
+                try:
+                    ev = json.loads(linea)
+                    if validar_evento(ev) and ev["id"] not in ids_jsonl:
+                        eventos_jsonl.append(ev)
+                        ids_jsonl.add(ev["id"])
+                        if ev["id"] not in ids_db:
+                            repositorio.registrar_evento(ev)
+                            ids_db.add(ev["id"])
+                except Exception:
+                    continue
 
-    if nuevos_para_jsonl:
-        with open(ruta_jsonl, "a", encoding="utf-8") as f:
-            for ev in nuevos_para_jsonl:
-                copia = {k: v for k, v in ev.items() if k != "seq"}
-                f.write(json.dumps(copia, ensure_ascii=False) + "\n")
-                eventos_jsonl.append(copia)
-            f.flush()
-            os.fsync(f.fileno())
+        nuevos_para_jsonl = [ev for ev in eventos_db if ev["id"] not in ids_jsonl]
 
-    return eventos_jsonl
+        if nuevos_para_jsonl:
+            with open(ruta_jsonl, "a", encoding="utf-8") as f:
+                for ev in nuevos_para_jsonl:
+                    copia = {k: v for k, v in ev.items() if k != "seq"}
+                    f.write(json.dumps(copia, ensure_ascii=False) + "\n")
+                    eventos_jsonl.append(copia)
+                f.flush()
+                os.fsync(f.fileno())
+
+        st_post = ruta_jsonl.stat()
+        firma_post = repositorio.firma_eventos()
+        _sync_cache_clave = (
+            id(repositorio),
+            str(ruta_jsonl),
+            st_post.st_mtime_ns,
+            st_post.st_size,
+            *firma_post,
+        )
+        _sync_cache_eventos = list(eventos_jsonl)
+        return list(eventos_jsonl)
 
 
 class ManejadorPortero(BaseHTTPRequestHandler):
@@ -229,6 +253,19 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             self.wfile.write(contenido)
             return
 
+        if ruta in ("/kiosco", "/kiosco/"):
+            if not RUTA_KIOSCO.exists():
+                self._responder_json(404, {"error": "No se encontró tablero/kiosco.html"})
+                return
+            contenido = RUTA_KIOSCO.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(contenido)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(contenido)
+            return
+
         if ruta == "/health":
             eventos = asegurar_jsonl_sincronizado()
             self._responder_json(
@@ -260,22 +297,30 @@ class ManejadorPortero(BaseHTTPRequestHandler):
         if ruta == "/state":
             eventos = asegurar_jsonl_sincronizado()
             estado = derivar_estado(eventos)
-            estado["perfiles"] = repositorio.listar_personas()
-            estado["catalogo_inventario"] = repositorio.listar_inventario()
             rt = repositorio.leer_todos_estados_runtime()
+            cfg_rec = rt.get(
+                "config_reconocimiento",
+                {
+                    "resolucion": 112,
+                    "resoluciones_disponibles": [112],
+                    "modelo": "edgeface_s_gamma_05",
+                    "motor": "edgeface_s",
+                },
+            )
+            modelo_activo = str(cfg_rec.get("modelo", "edgeface_s_gamma_05"))
+            estado["perfiles"] = repositorio.listar_personas(modelo=modelo_activo)
+            estado["catalogo_inventario"] = repositorio.listar_inventario()
             estado["fichador"] = rt.get("fichador_lcd", fichador.estado)
             estado["enrolamiento"] = rt.get(
                 "orden_enrolamiento", {"activo": False, "estado": "inactivo"}
             )
             estado["camara_runtime"] = rt.get(
-                "camara_estado", {"activa": False, "fps": 0.0, "rostros_en_cuadro": 0, "fuente": "0", "resolucion": 160}
+                "camara_estado", {"activa": False, "fps": 0.0, "rostros_en_cuadro": 0, "fuente": "0", "resolucion": 112}
             )
-            estado["orden_camara"] = rt.get("orden_camara", {"fuente": "0"})
+            estado["orden_camara"] = rt.get("orden_camara", {"fuente": "0", "capa_kinect": "puntos"})
             estado["pruebas"] = rt.get("pruebas_estado", {})
             estado["pruebas_config"] = rt.get("pruebas_config", {})
-            estado["config_reconocimiento"] = rt.get(
-                "config_reconocimiento", {"resolucion": 160, "resoluciones_disponibles": [112, 128, 160, 224]}
-            )
+            estado["config_reconocimiento"] = cfg_rec
             estado["ultimos_eventos"] = list(reversed(eventos[-40:]))
             self._responder_json(200, estado)
             return
@@ -381,9 +426,30 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             return
 
         if ruta == "/camara/configurar":
-            fuente = str(datos.get("fuente", "0")).strip()
-            repositorio.guardar_estado_runtime("orden_camara", {"fuente": fuente, "t": ahora_iso()})
-            self._responder_json(200, {"ok": True, "fuente": fuente})
+            orden_actual = repositorio.leer_estado_runtime(
+                "orden_camara", {"fuente": "0", "capa_kinect": "puntos"}
+            )
+            fuente = (
+                str(datos["fuente"]).strip()
+                if "fuente" in datos
+                else str(orden_actual.get("fuente", "0")).strip()
+            )
+            capa_kinect = (
+                str(datos["capa_kinect"]).strip().lower()
+                if "capa_kinect" in datos
+                else str(orden_actual.get("capa_kinect", "puntos")).strip().lower()
+            )
+            if capa_kinect not in ("ninguna", "puntos", "profundidad"):
+                self._responder_json(
+                    400,
+                    {"ok": False, "error": "Capa Kinect inválida. Use ninguna, puntos o profundidad."},
+                )
+                return
+            repositorio.guardar_estado_runtime(
+                "orden_camara",
+                {"fuente": fuente, "capa_kinect": capa_kinect, "t": ahora_iso()},
+            )
+            self._responder_json(200, {"ok": True, "fuente": fuente, "capa_kinect": capa_kinect})
             return
 
         if ruta == "/reconocimiento/resolucion":

@@ -16,6 +16,7 @@ if str(PROYECTO_DIR) not in sys.path:
     sys.path.insert(0, str(PROYECTO_DIR))
 
 from hardware.camara import (
+    LectorVideoSeguro,
     guardar_frame_disco_seguro,
     guardar_frame_jpeg,
     normalizar_origen_camara,
@@ -26,12 +27,24 @@ from nucleo.adaptacion import BufferPistaTopK, DetectorAlertaEntorno
 from nucleo.base_datos import RepositorioLIS
 from nucleo.comparacion import IndiceEmbeddingsRAM, consultar_embeddings
 from nucleo.eventos import crear_evento, derivar_estado
+from nucleo.alineacion import (
+    alinear_rostro_5p,
+    extraer_5_puntos_landmarker,
+    extraer_puntos_blazeface,
+)
 from nucleo.iluminacion import evaluar_calidad
-from nucleo.pose import EstimadorPose, GuiaDePoses, PoseCabeza, pasos_para
+from nucleo.kinect import (
+    CAPAS_KINECT_VALIDAS,
+    AdaptadorKinectOpenCV,
+    ResultadoAntiSpoof3D,
+    aplicar_capa_kinect,
+    evaluar_antispoof_3d,
+)
+from nucleo.pose import EstimadorPose, GuiaBarridoLibre3D, GuiaDePoses, PoseCabeza, pasos_para
 from nucleo.reconocimiento import (
     RESOLUCIONES_SOPORTADAS,
-    ExtractorFaceNetRapido,
     nombre_modelo_resolucion,
+    obtener_extractor,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -77,6 +90,8 @@ class PistaRostro:
         self.buffer_top3 = BufferPistaTopK(capacidad=3)
         self.gesto_actual: str | None = None
         self.frames_gesto = 0
+        self.antispoof_3d: ResultadoAntiSpoof3D | None = None
+        self.ultima_det_mp: Any = None
 
 
 class PipelineReconocimientoLIS:
@@ -105,11 +120,40 @@ class PipelineReconocimientoLIS:
 
         url_stream = str(cam_cfg.get("url_stream", "")).strip()
         self.fuente_camara = fuente_camara if fuente_camara is not None else (url_stream or int(cam_cfg.get("indice", 0)))
+        self.capa_kinect: str = "puntos"
+        self.ultimo_depth_mm: np.ndarray | None = None
 
         self.repositorio = RepositorioLIS()
+        if fuente_camara is None:
+            orden_prev = self.repositorio.leer_estado_runtime("orden_camara", {})
+            fuente_prev = str(orden_prev.get("fuente", "")).strip()
+            if fuente_prev and fuente_prev.lower() != "navegador":
+                self.fuente_camara = fuente_prev
+            capa_prev = str(orden_prev.get("capa_kinect", "")).strip().lower()
+            if capa_prev in CAPAS_KINECT_VALIDAS:
+                self.capa_kinect = capa_prev
         self.fichador = ClienteFichadorSerie(repositorio=self.repositorio)
         self.fichador.registrar_callback_boton(self._on_boton_hardware)
-        self.extractor = ExtractorFaceNetRapido(resolucion=self.resolucion_recorte)
+
+        self.motor_embeddings: str = str(modelos_cfg.get("motor_embeddings", "edgeface_s")).strip().lower()
+        ruta_onnx_cfg = str(modelos_cfg.get("ruta_modelo_onnx", "modelos_onnx/edgeface_s_gamma_05.onnx")).strip()
+        ruta_onnx = Path(ruta_onnx_cfg)
+        if not ruta_onnx.is_absolute():
+            ruta_onnx = PROYECTO_DIR / ruta_onnx
+        self.usar_alineacion_5p: bool = bool(modelos_cfg.get("usar_alineacion_5p", True))
+        self.usar_flip_tta: bool = bool(modelos_cfg.get("usar_flip_tta", True))
+
+        self.extractor = obtener_extractor(
+            tipo_motor=self.motor_embeddings,
+            ruta_modelo_onnx=ruta_onnx,
+            resolucion=self.resolucion_recorte,
+        )
+        self.modelo_activo: str = self.extractor.nombre_modelo
+        self.es_modelo_onnx: bool = not (
+            self.modelo_activo == "vggface2" or self.modelo_activo.startswith("vggface2_")
+        )
+        if self.es_modelo_onnx:
+            self.resolucion_recorte = 112
 
         # Estado de reposo / Standby inteligente
         self.standby = True
@@ -122,7 +166,15 @@ class PipelineReconocimientoLIS:
         self._recargar_galerias()
         self.repositorio.guardar_estado_runtime(
             "config_reconocimiento",
-            {"resolucion": self.resolucion_recorte, "resoluciones_disponibles": list(RESOLUCIONES_SOPORTADAS)},
+            {
+                "motor": self.motor_embeddings,
+                "modelo": self.modelo_activo,
+                "resolucion": self.resolucion_recorte,
+                "resoluciones_disponibles": [112] if self.es_modelo_onnx else list(RESOLUCIONES_SOPORTADAS),
+                "alineacion_5p": self.usar_alineacion_5p,
+                "flip_tta": self.usar_flip_tta,
+                "umbral": self.umbral,
+            },
         )
 
         self.ultimo_disparo_por_persona: dict[str, float] = {}
@@ -139,6 +191,7 @@ class PipelineReconocimientoLIS:
 
         # Buffers multi-resolución para el alta: {112: [emb1, ...], 128: [...], 160: [...], 224: [...]}
         self.buffers_alta_multires: dict[int, list[np.ndarray]] = {r: [] for r in RESOLUCIONES_SOPORTADAS}
+        self.mejores_embs_sector: dict[str, dict[int, np.ndarray]] = {}
         self.nombre_enrolando: str | None = None
         self.ultimo_frame_captura_alta: int = 0
 
@@ -150,7 +203,15 @@ class PipelineReconocimientoLIS:
         self.hud_guia: dict[str, Any] | None = None
 
     def _recargar_galerias(self) -> None:
-        """Carga en RAM los bancos e índices de las 4 resoluciones con swap atómico."""
+        """Carga en RAM los bancos e índices del modelo activo con swap atómico."""
+        if self.es_modelo_onnx:
+            gal = self.repositorio.cargar_diccionario_embeddings(
+                modelo=self.modelo_activo, con_fallback=False
+            )
+            self.galerias_por_resolucion = {112: gal}
+            self.indices_por_resolucion = {112: IndiceEmbeddingsRAM(gal)}
+            return
+
         nuevas_galerias: dict[int, dict[str, list[np.ndarray]]] = {}
         nuevos_indices: dict[int, IndiceEmbeddingsRAM] = {}
         for r in RESOLUCIONES_SOPORTADAS:
@@ -176,6 +237,8 @@ class PipelineReconocimientoLIS:
 
     def _sincronizar_config_reconocimiento(self) -> None:
         """Verifica si desde la interfaz web se solicitó un Hot-Swap de resolución."""
+        if self.es_modelo_onnx:
+            return
         cfg = self.repositorio.leer_estado_runtime("config_reconocimiento", {})
         if not cfg:
             return
@@ -199,8 +262,16 @@ class PipelineReconocimientoLIS:
     def _cb_manos(self, result: Any, output_image: Any, timestamp_ms: int) -> None:
         self.ultimas_manos_mp = result
 
-    def _abrir_camara(self) -> cv.VideoCapture:
+    def _abrir_camara(self) -> Any:
         fuente_norm = normalizar_origen_camara(self.fuente_camara)
+        if fuente_norm in ("kinect_rgb", "kinect_ir"):
+            modo_k = "ir" if fuente_norm == "kinect_ir" else "rgb"
+            logging.info("Abriendo Microsoft Kinect v1 en modo %s", modo_k.upper())
+            try:
+                return AdaptadorKinectOpenCV(modo=modo_k)
+            except Exception as exc:
+                logging.warning("No se pudo abrir Kinect (%s): %s", modo_k, exc)
+                return cv.VideoCapture()
         if isinstance(fuente_norm, str) and not fuente_norm.isdigit():
             if fuente_norm.lower() in ("simulada", "simulado", "virtual", "mock"):
                 logging.info("Iniciando en modo cámara simulada (sin hardware).")
@@ -208,7 +279,7 @@ class PipelineReconocimientoLIS:
             logging.info("Abriendo stream de cámara en %s", fuente_norm)
             try:
                 cap = cv.VideoCapture(fuente_norm)
-                return cap
+                return LectorVideoSeguro(cap) if cap.isOpened() else cap
             except Exception as exc:
                 logging.warning("Excepción al conectar con stream %s: %s", fuente_norm, exc)
                 return cv.VideoCapture()
@@ -223,7 +294,7 @@ class PipelineReconocimientoLIS:
                 cap = cv.VideoCapture(idx)
             if not cap.isOpened():
                 cap = cv.VideoCapture(idx)
-            return cap
+            return LectorVideoSeguro(cap) if cap.isOpened() else cap
         except Exception as exc:
             logging.warning("Excepción al abrir cámara %s: %s.", self.fuente_camara, exc)
             return cv.VideoCapture()
@@ -253,6 +324,22 @@ class PipelineReconocimientoLIS:
             self._landmarker = False
             return False
 
+    def _publicar_estado_camara(self, fps_actual: float) -> None:
+        """Publica el estado vivo de cámara/Kinect para el tablero web incluso en Stand-by."""
+        self.repositorio.guardar_estado_runtime(
+            "camara_estado",
+            {
+                "activa": True,
+                "standby": self.standby,
+                "fps": round(fps_actual, 1),
+                "rostros_en_cuadro": len(self.pistas),
+                "fuente": str(self.fuente_camara),
+                "resolucion": self.resolucion_recorte,
+                "capa_kinect": self.capa_kinect,
+                "kinect_depth_activo": self.ultimo_depth_mm is not None,
+            },
+        )
+
     def _cerrar_landmarker(self) -> None:
         if self._landmarker and hasattr(self._landmarker, "close"):
             try:
@@ -261,7 +348,42 @@ class PipelineReconocimientoLIS:
                 pass
         self._landmarker = None
 
-    def _actualizar_pistas(self, frame_bgr: np.ndarray, cajas_detectadas: list[tuple[int, int, int, int]]) -> list[PistaRostro]:
+    def _preparar_recorte_para_extractor(
+        self,
+        frame_bgr: np.ndarray,
+        bbox: tuple[int, int, int, int],
+        *,
+        det_blazeface: Any = None,
+        landmarks_mp: Any = None,
+    ) -> np.ndarray | None:
+        """Obtiene el recorte alineado 5p/3p (si está activo) o el recorte rectangular."""
+        fh, fw = frame_bgr.shape[:2]
+        if self.usar_alineacion_5p:
+            puntos = None
+            if landmarks_mp is not None:
+                puntos = extraer_5_puntos_landmarker(landmarks_mp, fw, fh)
+            if puntos is None and det_blazeface is not None:
+                puntos = extraer_puntos_blazeface(det_blazeface, fw, fh)
+            if puntos is not None:
+                alineado = alinear_rostro_5p(
+                    frame_bgr, puntos, tamano_salida=self.resolucion_recorte
+                )
+                if alineado is not None:
+                    return alineado
+
+        x, y, w, h = bbox
+        pad_x, pad_y = int(w * self.pad_crop_cara), int(h * self.pad_crop_cara)
+        x1, y1 = max(0, x - pad_x), max(0, y - pad_y)
+        x2, y2 = min(fw, x + w + pad_x), min(fh, y + h + pad_y)
+        recorte = frame_bgr[y1:y2, x1:x2]
+        return recorte if recorte.size > 0 else None
+
+    def _actualizar_pistas(
+        self,
+        frame_bgr: np.ndarray,
+        cajas_detectadas: list[tuple[int, int, int, int]],
+        detecciones_mp: list[Any] | None = None,
+    ) -> list[PistaRostro]:
         nuevas_pistas: list[PistaRostro] = []
         cajas_asignadas = set()
 
@@ -287,12 +409,17 @@ class PipelineReconocimientoLIS:
                 pista.centro = (cx, cy)
                 pista.frames_estables += 1
                 pista.frames_desde_inferencia += 1
+                if detecciones_mp is not None and mejor_idx < len(detecciones_mp):
+                    pista.ultima_det_mp = detecciones_mp[mejor_idx]
                 nuevas_pistas.append(pista)
 
         for idx_caja, caja in enumerate(cajas_detectadas):
             if idx_caja not in cajas_asignadas:
                 x, y, w, h = caja
-                nuevas_pistas.append(PistaRostro((x, y, w, h), (x + w // 2, y + h // 2)))
+                nueva = PistaRostro((x, y, w, h), (x + w // 2, y + h // 2))
+                if detecciones_mp is not None and idx_caja < len(detecciones_mp):
+                    nueva.ultima_det_mp = detecciones_mp[idx_caja]
+                nuevas_pistas.append(nueva)
 
         for pista in nuevas_pistas:
             x, y, w, h = pista.bbox
@@ -311,7 +438,18 @@ class PipelineReconocimientoLIS:
 
                 if recorte is not None and recorte.size > 0:
                     cal = evaluar_calidad(recorte)
-                    emb = self.extractor.generar_embedding(recorte, resolucion=self.resolucion_recorte)
+                    recorte_modelo = self._preparar_recorte_para_extractor(
+                        frame_bgr,
+                        pista.bbox,
+                        det_blazeface=pista.ultima_det_mp,
+                    )
+                    if recorte_modelo is None:
+                        recorte_modelo = recorte
+                    emb = self.extractor.generar_embedding(
+                        recorte_modelo,
+                        resolucion=self.resolucion_recorte,
+                        usar_flip_tta=self.usar_flip_tta,
+                    )
                     if emb is not None:
                         pista.buffer_top3.registrar(
                             emb,
@@ -393,9 +531,92 @@ class PipelineReconocimientoLIS:
     def _limpiar_buffers_alta(self) -> None:
         for r in RESOLUCIONES_SOPORTADAS:
             self.buffers_alta_multires[r].clear()
+        self.mejores_embs_sector.clear()
+
+    def _extraer_embs_alta(
+        self,
+        frame_bgr: np.ndarray,
+        recorte_bgr: np.ndarray,
+        pista: PistaRostro,
+        landmarks: Any = None,
+    ) -> tuple[dict[int, np.ndarray], np.ndarray | None]:
+        """Calcula los embeddings de enrolamiento (EdgeFace-S 5p+TTA o FaceNet multires)."""
+        recorte_modelo = self._preparar_recorte_para_extractor(
+            frame_bgr,
+            pista.bbox,
+            det_blazeface=pista.ultima_det_mp,
+            landmarks_mp=landmarks,
+        )
+        if recorte_modelo is None:
+            recorte_modelo = recorte_bgr
+
+        if self.es_modelo_onnx:
+            emb_ref = self.extractor.generar_embedding(
+                recorte_modelo, usar_flip_tta=self.usar_flip_tta
+            )
+            embs_multi = {112: emb_ref} if emb_ref is not None else {}
+        else:
+            embs_multi = self.extractor.generar_embeddings_multiresolucion(recorte_bgr)
+            emb_ref = embs_multi.get(160)
+        return embs_multi, emb_ref
+
+    def _abortar_alta_duplicada(
+        self,
+        nombre_objetivo: str,
+        emb_ref: np.ndarray,
+        clave_res_alta: int,
+        *,
+        muestras_totales: int | None = None,
+    ) -> bool:
+        """Verifica duplicados contra otros perfiles; si coincide, cancela y devuelve True."""
+        otras_caras = {
+            k: v
+            for k, v in self.galerias_por_resolucion.get(clave_res_alta, {}).items()
+            if k.lower() != nombre_objetivo.lower()
+        }
+        chequeo = consultar_embeddings(emb_ref, otras_caras, self.umbral, self.metodo_comp)
+        if not chequeo["reconocido"]:
+            return False
+
+        duplicado_de = chequeo["nombre"]
+        msg_err = f"Rostro ya registrado bajo '{duplicado_de}' (d={chequeo['distancia']:.2f})."
+        logging.warning(msg_err)
+        payload: dict[str, Any] = {
+            "activo": False,
+            "nombre": nombre_objetivo,
+            "estado": "error_duplicado",
+            "mensaje": msg_err,
+        }
+        if muestras_totales is not None:
+            payload["muestras_totales"] = muestras_totales
+            payload["muestras_capturadas"] = 0
+        self.repositorio.guardar_estado_runtime("orden_enrolamiento", payload)
+        self.banner_feedback = (msg_err, (0, 0, 230), time.time() + 4.0)
+        self.fichador.notificar_evento_acceso("DUPLICADO", "error")
+        self.nombre_enrolando = None
+        self._limpiar_buffers_alta()
+        self.guia = None
+        self.hud_guia = None
+        self._cerrar_landmarker()
+        return True
 
     def _persistir_alta_multiresolucion(self, nombre_objetivo: str) -> int:
-        """Guarda las muestras capturadas en las 4 resoluciones dentro de SQLite y recarga las galerías."""
+        """Guarda las muestras capturadas en SQLite para el modelo activo y recarga galerías."""
+        if self.es_modelo_onnx:
+            vectores = self.buffers_alta_multires.get(112, [])
+            if vectores:
+                self.repositorio.guardar_embeddings_persona(
+                    nombre=nombre_objetivo,
+                    embeddings=vectores,
+                    modelo=self.modelo_activo,
+                    reemplazar=True,
+                    sincronizar_csv=False,
+                )
+            self._recargar_galerias()
+            for p in self.pistas:
+                p.frames_desde_inferencia = 999
+            return len(vectores)
+
         total_muestras = len(self.buffers_alta_multires.get(160, []))
         for r in RESOLUCIONES_SOPORTADAS:
             vectores_r = self.buffers_alta_multires.get(r, [])
@@ -413,7 +634,12 @@ class PipelineReconocimientoLIS:
             p.frames_desde_inferencia = 999
         return total_muestras
 
-    def _procesar_enrolamiento_activo(self, frame_bgr: np.ndarray, frame_idx: int) -> None:
+    def _procesar_enrolamiento_activo(
+        self,
+        frame_bgr: np.ndarray,
+        frame_idx: int,
+        depth_mm: np.ndarray | None = None,
+    ) -> None:
         orden = self.repositorio.leer_estado_runtime("orden_enrolamiento", {"activo": False})
         if not orden.get("activo"):
             if self.nombre_enrolando is not None:
@@ -427,13 +653,17 @@ class PipelineReconocimientoLIS:
         nombre_objetivo = str(orden.get("nombre", "")).strip()
         es_guiado = bool(orden.get("guiado", False))
         muestras_totales = int(orden.get("muestras_totales", 5))
+        modo_guiado = str(orden.get("modo", "libre_3d")).strip().lower()
 
         if self.nombre_enrolando != nombre_objetivo:
             self.nombre_enrolando = nombre_objetivo
             self._limpiar_buffers_alta()
             self._recargar_galerias()
             if es_guiado:
-                self.guia = GuiaDePoses(pasos=pasos_para(muestras_totales), sostener_seg=self.sostener_pose_seg)
+                if modo_guiado == "estricto":
+                    self.guia = GuiaDePoses(pasos=pasos_para(muestras_totales), sostener_seg=self.sostener_pose_seg)
+                else:
+                    self.guia = GuiaBarridoLibre3D(cantidad=muestras_totales, frames_por_sector=3)
                 self.estimador_pose.reiniciar()
 
         if not self.pistas:
@@ -454,7 +684,8 @@ class PipelineReconocimientoLIS:
             return
 
         calidad = evaluar_calidad(recorte_bgr)
-        muestras_actuales = len(self.buffers_alta_multires[160])
+        clave_res_alta = 112 if self.es_modelo_onnx else 160
+        muestras_actuales = len(self.buffers_alta_multires[clave_res_alta])
 
         if es_guiado:
             landmarker = self._obtener_landmarker()
@@ -472,7 +703,115 @@ class PipelineReconocimientoLIS:
                     pass
 
             if self.guia is None:
-                self.guia = GuiaDePoses(pasos=pasos_para(muestras_totales), sostener_seg=self.sostener_pose_seg)
+                if modo_guiado == "estricto":
+                    self.guia = GuiaDePoses(pasos=pasos_para(muestras_totales), sostener_seg=self.sostener_pose_seg)
+                else:
+                    self.guia = GuiaBarridoLibre3D(cantidad=muestras_totales, frames_por_sector=3)
+
+            if isinstance(self.guia, GuiaBarridoLibre3D):
+                res_3d = (
+                    evaluar_antispoof_3d(depth_mm, pista_principal.bbox)
+                    if depth_mm is not None
+                    else None
+                )
+                res_libre = self.guia.actualizar(
+                    pose,
+                    calidad_ok=bool(calidad["ok"]),
+                    motivo_calidad=str(calidad["motivo"]),
+                    nitidez=float(calidad["nitidez"]),
+                    res_3d=res_3d,
+                )
+                verif_dict = res_libre.verificacion_3d.a_dict()
+                total_sec = len(res_libre.sectores_objetivo)
+                hechas_n = len(res_libre.hechas)
+                idx_vis = min(hechas_n, max(0, total_sec - 1))
+
+                self.hud_guia = {
+                    "modo_libre": True,
+                    "bbox": pista_principal.bbox,
+                    "instruccion": res_libre.instruccion,
+                    "mensaje": res_libre.mensaje,
+                    "coincide": res_libre.coincide,
+                    "progreso": res_libre.progreso_total,
+                    "indice": idx_vis,
+                    "total": total_sec,
+                    "hechas": res_libre.hechas,
+                    "sectores_objetivo": res_libre.sectores_objetivo,
+                    "sector_activo": res_libre.sector_activo,
+                    "verificacion_3d": verif_dict,
+                }
+                orden.update(
+                    {
+                        "estado": "guiado",
+                        "modo_libre": True,
+                        "instruccion": res_libre.instruccion,
+                        "mensaje": res_libre.mensaje,
+                        "coincide": res_libre.coincide,
+                        "progreso_sostener": round(res_libre.progreso_total, 2),
+                        "muestras_capturadas": hechas_n,
+                        "muestras_totales": total_sec,
+                        "indice_paso": idx_vis,
+                        "total_pasos": total_sec,
+                        "hechas": res_libre.hechas,
+                        "sectores_objetivo": res_libre.sectores_objetivo,
+                        "sector_activo": res_libre.sector_activo,
+                        "verificacion_3d": verif_dict,
+                    }
+                )
+                self.repositorio.guardar_estado_runtime("orden_enrolamiento", orden)
+                self.fichador.mostrar_mensaje(
+                    f"3D {hechas_n}/{total_sec} {res_libre.instruccion[:8]}",
+                    res_libre.mensaje[:16],
+                )
+
+                if res_libre.capturar and res_libre.sector_captura:
+                    if res_libre.sector_captura == "frente" and landmarks:
+                        self.estimador_pose.fijar_referencia_frontal(landmarks)
+                    embs_multi, emb_ref = self._extraer_embs_alta(
+                        frame_bgr, recorte_bgr, pista_principal, landmarks
+                    )
+                    if emb_ref is not None and embs_multi:
+                        if len(self.mejores_embs_sector) == 0 and self._abortar_alta_duplicada(
+                            nombre_objetivo, emb_ref, clave_res_alta
+                        ):
+                            return
+                        self.mejores_embs_sector[res_libre.sector_captura] = embs_multi
+
+                if res_libre.sector_recien_completado:
+                    self.fichador.sonar_beep("ok")
+
+                if res_libre.completado:
+                    for sec in res_libre.sectores_objetivo:
+                        embs_sec = self.mejores_embs_sector.get(sec, {})
+                        for r, vec in embs_sec.items():
+                            self.buffers_alta_multires[r].append(vec)
+                    guardadas = self._persistir_alta_multiresolucion(nombre_objetivo)
+                    msg_ok = (
+                        f"Alta 3D de {nombre_objetivo} lista ({guardadas} sectores en EdgeFace-S 112px)."
+                        if self.es_modelo_onnx
+                        else f"Alta 3D de {nombre_objetivo} lista ({guardadas} sectores en 112, 128, 160 y 224px)."
+                    )
+                    self.repositorio.guardar_estado_runtime(
+                        "orden_enrolamiento",
+                        {
+                            "activo": False,
+                            "nombre": nombre_objetivo,
+                            "muestras_totales": total_sec,
+                            "muestras_capturadas": guardadas,
+                            "estado": "completado",
+                            "mensaje": msg_ok,
+                        },
+                    )
+                    self.fichador.cambiar_rgb(16, 185, 129)
+                    self.fichador.mostrar_mensaje("ALTA 3D OK", nombre_objetivo[:16])
+                    self.fichador.sonar_beep("ok")
+                    self.banner_feedback = (msg_ok, (16, 185, 129), time.time() + 4.0)
+                    self.nombre_enrolando = None
+                    self._limpiar_buffers_alta()
+                    self.guia = None
+                    self.hud_guia = None
+                    self._cerrar_landmarker()
+                return
 
             res_guia = self.guia.actualizar(pose, calidad_ok=calidad["ok"], motivo_calidad=calidad["motivo"])
 
@@ -506,37 +845,15 @@ class PipelineReconocimientoLIS:
                 if res_guia.clave == "frente" and landmarks:
                     self.estimador_pose.fijar_referencia_frontal(landmarks)
 
-                embs_multi = self.extractor.generar_embeddings_multiresolucion(recorte_bgr)
-                emb_160 = embs_multi.get(160)
+                embs_multi, emb_ref = self._extraer_embs_alta(
+                    frame_bgr, recorte_bgr, pista_principal, landmarks
+                )
 
-                if emb_160 is not None:
-                    if muestras_actuales == 0:
-                        otras_caras = {
-                            k: v for k, v in self.galerias_por_resolucion.get(160, {}).items()
-                            if k.lower() != nombre_objetivo.lower()
-                        }
-                        chequeo = consultar_embeddings(emb_160, otras_caras, self.umbral, self.metodo_comp)
-                        if chequeo["reconocido"]:
-                            duplicado_de = chequeo["nombre"]
-                            msg_err = f"Rostro ya registrado bajo '{duplicado_de}' (d={chequeo['distancia']:.2f})."
-                            logging.warning(msg_err)
-                            self.repositorio.guardar_estado_runtime(
-                                "orden_enrolamiento",
-                                {
-                                    "activo": False,
-                                    "nombre": nombre_objetivo,
-                                    "estado": "error_duplicado",
-                                    "mensaje": msg_err,
-                                },
-                            )
-                            self.banner_feedback = (msg_err, (0, 0, 230), time.time() + 4.0)
-                            self.fichador.notificar_evento_acceso("DUPLICADO", "error")
-                            self.nombre_enrolando = None
-                            self._limpiar_buffers_alta()
-                            self.guia = None
-                            self.hud_guia = None
-                            self._cerrar_landmarker()
-                            return
+                if emb_ref is not None:
+                    if muestras_actuales == 0 and self._abortar_alta_duplicada(
+                        nombre_objetivo, emb_ref, clave_res_alta
+                    ):
+                        return
 
                     for r, vec in embs_multi.items():
                         self.buffers_alta_multires[r].append(vec)
@@ -544,7 +861,11 @@ class PipelineReconocimientoLIS:
 
             if res_guia.completado:
                 guardadas = self._persistir_alta_multiresolucion(nombre_objetivo)
-                msg_ok = f"Alta de {nombre_objetivo} lista ({guardadas} poses guardadas en 112, 128, 160 y 224px)."
+                msg_ok = (
+                    f"Alta de {nombre_objetivo} lista ({guardadas} poses guardadas en EdgeFace-S 112px)."
+                    if self.es_modelo_onnx
+                    else f"Alta de {nombre_objetivo} lista ({guardadas} poses guardadas en 112, 128, 160 y 224px)."
+                )
                 self.repositorio.guardar_estado_runtime(
                     "orden_enrolamiento",
                     {
@@ -569,51 +890,38 @@ class PipelineReconocimientoLIS:
             if frame_idx - self.ultimo_frame_captura_alta < 8:
                 return
 
-            embs_multi = self.extractor.generar_embeddings_multiresolucion(recorte_bgr)
-            emb_160 = embs_multi.get(160)
-            if emb_160 is None:
+            embs_multi, emb_ref = self._extraer_embs_alta(
+                frame_bgr, recorte_bgr, pista_principal
+            )
+            if emb_ref is None:
                 return
 
-            if muestras_actuales == 0:
-                otras_caras = {
-                    k: v for k, v in self.galerias_por_resolucion.get(160, {}).items()
-                    if k.lower() != nombre_objetivo.lower()
-                }
-                chequeo = consultar_embeddings(emb_160, otras_caras, self.umbral, self.metodo_comp)
-                if chequeo["reconocido"]:
-                    duplicado_de = chequeo["nombre"]
-                    msg_err = f"Rostro ya registrado bajo '{duplicado_de}' (d={chequeo['distancia']:.2f})."
-                    logging.warning(msg_err)
-                    self.repositorio.guardar_estado_runtime(
-                        "orden_enrolamiento",
-                        {
-                            "activo": False,
-                            "nombre": nombre_objetivo,
-                            "muestras_totales": muestras_totales,
-                            "muestras_capturadas": 0,
-                            "estado": "error_duplicado",
-                            "mensaje": msg_err,
-                        },
-                    )
-                    self.banner_feedback = (msg_err, (0, 0, 230), time.time() + 4.0)
-                    self.fichador.notificar_evento_acceso("DUPLICADO", "error")
-                    self.nombre_enrolando = None
-                    self._limpiar_buffers_alta()
-                    return
+            if muestras_actuales == 0 and self._abortar_alta_duplicada(
+                nombre_objetivo, emb_ref, clave_res_alta, muestras_totales=muestras_totales
+            ):
+                return
 
             for r, vec in embs_multi.items():
                 self.buffers_alta_multires[r].append(vec)
             self.ultimo_frame_captura_alta = frame_idx
-            capturadas = len(self.buffers_alta_multires[160])
+            capturadas = len(self.buffers_alta_multires[clave_res_alta])
 
             if capturadas < muestras_totales:
                 orden["muestras_capturadas"] = capturadas
                 orden["estado"] = "capturando"
-                orden["mensaje"] = f"Capturando {nombre_objetivo}: muestra {capturadas}/{muestras_totales} (Multi-Res: 112/128/160/224px)"
+                orden["mensaje"] = (
+                    f"Capturando {nombre_objetivo}: muestra {capturadas}/{muestras_totales} (EdgeFace-S 112px 5P+TTA)"
+                    if self.es_modelo_onnx
+                    else f"Capturando {nombre_objetivo}: muestra {capturadas}/{muestras_totales} (Multi-Res: 112/128/160/224px)"
+                )
                 self.repositorio.guardar_estado_runtime("orden_enrolamiento", orden)
             else:
                 guardadas = self._persistir_alta_multiresolucion(nombre_objetivo)
-                msg_ok = f"Perfil de {nombre_objetivo} guardado ({guardadas} muestras en 112, 128, 160 y 224px)."
+                msg_ok = (
+                    f"Perfil de {nombre_objetivo} guardado ({guardadas} muestras en EdgeFace-S 112px)."
+                    if self.es_modelo_onnx
+                    else f"Perfil de {nombre_objetivo} guardado ({guardadas} muestras en 112, 128, 160 y 224px)."
+                )
                 self.repositorio.guardar_estado_runtime(
                     "orden_enrolamiento",
                     {
@@ -716,7 +1024,7 @@ class PipelineReconocimientoLIS:
                             "nombre": pista.nombre,
                             "proyecto": self.proyecto,
                             "umbral": self.umbral,
-                            "modelo": nombre_modelo_resolucion(self.resolucion_recorte),
+                            "modelo": self.modelo_activo,
                             "resolucion": self.resolucion_recorte,
                         },
                     )
@@ -851,9 +1159,10 @@ class PipelineReconocimientoLIS:
                 1,
                 cv.LINE_AA,
             )
+            etiqueta_motor_sb = "EDGEFACE-S 512-D (5P+TTA)" if self.es_modelo_onnx else "FACENET 512-D"
             cv.putText(
                 frame_bgr,
-                "PIPELINE: BLAZEFACE CPU + FACENET 512-D | WAL PERSISTENCE",
+                f"PIPELINE: BLAZEFACE CPU + {etiqueta_motor_sb} | WAL PERSISTENCE",
                 (cx - 215, y1 + 134),
                 cv.FONT_HERSHEY_SIMPLEX,
                 0.36,
@@ -865,7 +1174,7 @@ class PipelineReconocimientoLIS:
             # Pie técnico dentro de la pantalla
             cv.putText(
                 frame_bgr,
-                "[ BLAZEFACE + VGGFACE2 512-D ]",
+                "[ BLAZEFACE + EDGEFACE-S 512-D ]" if self.es_modelo_onnx else "[ BLAZEFACE + VGGFACE2 512-D ]",
                 (m + 10, fh - m - 10),
                 cv.FONT_HERSHEY_SIMPLEX,
                 0.40,
@@ -893,8 +1202,9 @@ class PipelineReconocimientoLIS:
         seg_rest = max(0, int(self.tiempo_expiracion_standby - time.time()))
         fuente_corta = str(self.fuente_camara)[:12]
         motor_idx = "VEC" if self.repositorio.sqlite_vec_activo else "RAM"
+        motor_hdr = "EDGEFACE-S" if self.es_modelo_onnx else "FACENET"
         texto_hdr = (
-            f"LIS-VISION {motor_idx} | FPS: {fps:.1f} | ACTIVO: {seg_rest}s | "
+            f"LIS-{motor_hdr} {motor_idx} | FPS: {fps:.1f} | ACTIVO: {seg_rest}s | "
             f"CAM: {fuente_corta} | EN SALA: {len(presentes)} | d<{self.umbral:.2f}"
         )
         cv.putText(frame_bgr, texto_hdr, (14, 28), cv.FONT_HERSHEY_SIMPLEX, 0.48, (245, 245, 250), 1, cv.LINE_AA)
@@ -965,21 +1275,80 @@ class PipelineReconocimientoLIS:
                     1,
                     cv.LINE_AA,
                 )
+            if pista.antispoof_3d is not None:
+                r3d = pista.antispoof_3d
+                if r3d.es_real is True:
+                    col_3d = (40, 230, 120)
+                    txt_3d = f"3D: REAL ({r3d.distancia_media_mm / 10.0:.0f}cm | std:{r3d.desvio_plano_mm:.1f} | N:{r3d.relieve_nariz_mm:+.1f}mm)"
+                elif r3d.es_real is False:
+                    col_3d = (60, 70, 245)
+                    txt_3d = f"3D: SPOOF PLANO ({r3d.distancia_media_mm / 10.0:.0f}cm | std:{r3d.desvio_plano_mm:.1f})"
+                else:
+                    col_3d = (0, 200, 240)
+                    txt_3d = "3D: SIN PROFUNDIDAD"
+                y_3d = min(fh - 6, y_inf + (32 if etiqueta_extra else 16))
+                cv.putText(
+                    frame_bgr,
+                    _ascii_seguro(txt_3d),
+                    (x, y_3d),
+                    cv.FONT_HERSHEY_SIMPLEX,
+                    0.40,
+                    col_3d,
+                    1,
+                    cv.LINE_AA,
+                )
 
         if self.hud_guia:
             bx, by, bw, bh = self.hud_guia["bbox"]
             cx, cy = bx + bw // 2, by + bh // 2
+            rx, ry = int(bw * 0.65), int(bh * 0.85)
             col_g = (16, 225, 130) if self.hud_guia.get("coincide") else (225, 180, 20)
-            cv.ellipse(frame_bgr, (cx, cy), (int(bw * 0.65), int(bh * 0.85)), 0, 0, 360, col_g, 2, cv.LINE_AA)
-            prog = float(self.hud_guia.get("progreso", 0.0))
-            if prog > 0:
-                cv.ellipse(frame_bgr, (cx, cy), (int(bw * 0.65) + 6, int(bh * 0.85) + 6), 0, -90, -90 + int(360 * prog), (0, 240, 160), 4, cv.LINE_AA)
             inst = _ascii_seguro(str(self.hud_guia.get("instruccion", "")))
             mens = _ascii_seguro(str(self.hud_guia.get("mensaje", "")))
-            idx_p = int(self.hud_guia.get("indice", 0)) + 1
-            tot_p = int(self.hud_guia.get("total", 5))
-            cv.putText(frame_bgr, f"[{idx_p}/{tot_p}] {inst}", (max(16, cx - 120), max(60, by - 40)), cv.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2, cv.LINE_AA)
-            cv.putText(frame_bgr, mens, (max(16, cx - 120), max(80, by - 16)), cv.FONT_HERSHEY_SIMPLEX, 0.48, col_g, 1, cv.LINE_AA)
+
+            if self.hud_guia.get("modo_libre"):
+                hechas_set = set(self.hud_guia.get("hechas") or [])
+                sec_act = self.hud_guia.get("sector_activo")
+                arcos = (
+                    ("arriba", 232, 308),
+                    ("derecha", 322, 398),
+                    ("abajo", 52, 128),
+                    ("izquierda", 142, 218),
+                )
+                for sec_nom, a0, a1 in arcos:
+                    if sec_nom not in (self.hud_guia.get("sectores_objetivo") or ()):
+                        continue
+                    col_arc = (
+                        (16, 225, 130)
+                        if sec_nom in hechas_set
+                        else ((255, 180, 30) if sec_nom == sec_act else (90, 95, 110))
+                    )
+                    cv.ellipse(frame_bgr, (cx, cy), (rx + 6, ry + 6), 0, a0, a1, col_arc, 4, cv.LINE_AA)
+                col_cen = (
+                    (16, 225, 130)
+                    if "frente" in hechas_set
+                    else ((255, 180, 30) if sec_act == "frente" else (110, 115, 130))
+                )
+                cv.ellipse(frame_bgr, (cx, cy), (rx, ry), 0, 0, 360, col_cen, 2, cv.LINE_AA)
+
+                hechas_n = len(hechas_set)
+                tot_p = int(self.hud_guia.get("total", 5))
+                cv.putText(frame_bgr, f"[3D {hechas_n}/{tot_p}] {inst}", (max(16, cx - 135), max(60, by - 40)), cv.FONT_HERSHEY_SIMPLEX, 0.58, (255, 255, 255), 2, cv.LINE_AA)
+                cv.putText(frame_bgr, mens, (max(16, cx - 135), max(80, by - 16)), cv.FONT_HERSHEY_SIMPLEX, 0.45, col_g, 1, cv.LINE_AA)
+                v3d = self.hud_guia.get("verificacion_3d") or {}
+                if v3d.get("tiene_profundidad"):
+                    col_k = (40, 230, 120) if v3d.get("ok") else (60, 80, 245)
+                    txt_k = _ascii_seguro(str(v3d.get("mensaje", "")))
+                    cv.putText(frame_bgr, txt_k, (max(16, cx - 140), min(fh - 42, cy + ry + 22)), cv.FONT_HERSHEY_SIMPLEX, 0.44, col_k, 1, cv.LINE_AA)
+            else:
+                cv.ellipse(frame_bgr, (cx, cy), (rx, ry), 0, 0, 360, col_g, 2, cv.LINE_AA)
+                prog = float(self.hud_guia.get("progreso", 0.0))
+                if prog > 0:
+                    cv.ellipse(frame_bgr, (cx, cy), (rx + 6, ry + 6), 0, -90, -90 + int(360 * prog), (0, 240, 160), 4, cv.LINE_AA)
+                idx_p = int(self.hud_guia.get("indice", 0)) + 1
+                tot_p = int(self.hud_guia.get("total", 5))
+                cv.putText(frame_bgr, f"[{idx_p}/{tot_p}] {inst}", (max(16, cx - 120), max(60, by - 40)), cv.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2, cv.LINE_AA)
+                cv.putText(frame_bgr, mens, (max(16, cx - 120), max(80, by - 16)), cv.FONT_HERSHEY_SIMPLEX, 0.48, col_g, 1, cv.LINE_AA)
 
         if self.nombre_enrolando:
             orden = self.repositorio.leer_estado_runtime("orden_enrolamiento", {})
@@ -1001,13 +1370,11 @@ class PipelineReconocimientoLIS:
 
         opciones_caras = FaceDetectorOptions(
             base_options=BaseOptions(model_asset_path=str(self.ruta_modelo_caras)),
-            running_mode=VisionRunningMode.LIVE_STREAM,
-            result_callback=self._cb_caras,
+            running_mode=VisionRunningMode.VIDEO,
         )
         opciones_manos = GestureRecognizerOptions(
             base_options=BaseOptions(model_asset_path=str(self.ruta_modelo_manos)),
-            running_mode=VisionRunningMode.LIVE_STREAM,
-            result_callback=self._cb_manos,
+            running_mode=VisionRunningMode.VIDEO,
         )
 
         cap = self._abrir_camara()
@@ -1017,9 +1384,14 @@ class PipelineReconocimientoLIS:
         ultimo_ts_ms = 0
         fallos_camara = 0
         ultimo_reintento_cam = 0.0
+        ultimo_depth_publicado: bool | None = None
+        forzar_sondeo_standby = True
+        standby_dibujado = False
+        lienzo_standby = np.zeros((480, 640, 3), dtype=np.uint8)
         ruta_frame_subido = PROYECTO_DIR / "datos" / "frame_subido.jpg"
         orden_alta: dict[str, Any] = {}
         touch_remoto: dict[str, Any] = {}
+        ultima_firma_eventos = self.repositorio.firma_eventos()
         presentes: dict[str, Any] = derivar_estado(
             self.repositorio.listar_eventos(desde_seq=0, limite=2000)
         )["presentes"]
@@ -1031,34 +1403,81 @@ class PipelineReconocimientoLIS:
             while True:
                 frame_idx += 1
 
-                if frame_idx % 8 == 0 or self.nombre_enrolando is not None:
+                if frame_idx == 1 or frame_idx % 8 == 0 or self.nombre_enrolando is not None:
                     rt_all = self.repositorio.leer_todos_estados_runtime()
                     orden_alta = rt_all.get("orden_enrolamiento", {})
                     touch_remoto = rt_all.get("touch_wake", {})
                     orden_cam = rt_all.get("orden_camara", {})
                     cfg_rec = rt_all.get("config_reconocimiento", {})
-                    if cfg_rec:
+                    if cfg_rec and not self.es_modelo_onnx:
                         res_sol = int(cfg_rec.get("resolucion", self.resolucion_recorte))
                         if res_sol in RESOLUCIONES_SOPORTADAS and res_sol != self.resolucion_recorte:
                             self.resolucion_recorte = res_sol
-                            self.extractor.cambiar_resolucion(res_sol)
+                            self.extractor.fijar_resolucion(res_sol)
                             self.pistas.clear()
+                    capa_orden = str(orden_cam.get("capa_kinect", self.capa_kinect)).strip().lower()
+                    if capa_orden in CAPAS_KINECT_VALIDAS:
+                        self.capa_kinect = capa_orden
                     fuente_orden = orden_cam.get("fuente")
                     if fuente_orden is not None and str(fuente_orden).strip() != str(self.fuente_camara).strip():
                         logging.info("Cambio de cámara solicitado vía Web: %s -> %s", self.fuente_camara, fuente_orden)
+                        nueva_norm = normalizar_origen_camara(fuente_orden)
                         self.fuente_camara = fuente_orden
-                        if cap and cap.isOpened():
-                            cap.release()
-                        cap = self._abrir_camara()
+                        if isinstance(cap, AdaptadorKinectOpenCV) and nueva_norm in ("kinect_rgb", "kinect_ir"):
+                            try:
+                                cap.cambiar_modo("ir" if nueva_norm == "kinect_ir" else "rgb")
+                            except Exception as exc:
+                                logging.warning("Fallo al alternar modo Kinect (%s): %s", nueva_norm, exc)
+                                cap.release()
+                                cap = self._abrir_camara()
+                        else:
+                            if cap and cap.isOpened():
+                                cap.release()
+                            cap = self._abrir_camara()
+                        forzar_sondeo_standby = True
+                        self._publicar_estado_camara(fps_actual)
 
-                if frame_idx % 12 == 1:
-                    presentes = derivar_estado(
-                        self.repositorio.listar_eventos(desde_seq=0, limite=1000)
-                    )["presentes"]
+                if frame_idx % 20 == 1:
+                    firma_actual = self.repositorio.firma_eventos()
+                    if firma_actual != ultima_firma_eventos:
+                        presentes = derivar_estado(
+                            self.repositorio.listar_eventos(desde_seq=0, limite=1000)
+                        )["presentes"]
+                        ultima_firma_eventos = firma_actual
+
+                if orden_alta.get("activo"):
+                    if self.standby:
+                        self._despertar_sistema(segundos=45.0)
+                        standby_dibujado = False
+                elif touch_remoto.get("activo") and self.standby:
+                    touch_remoto["activo"] = False
+                    self.repositorio.guardar_estado_runtime("touch_wake", {"activo": False, "t": time.time()})
+                    self._despertar_sistema(segundos=self.tiempo_standby_cfg)
+                    standby_dibujado = False
+
+                # Control de expiración del tiempo activo de Stand-by
+                if not self.standby and not orden_alta.get("activo"):
+                    if time.time() > self.tiempo_expiracion_standby:
+                        self._entrar_en_standby()
+                        standby_dibujado = False
+                        if isinstance(cap, AdaptadorKinectOpenCV):
+                            cap.pausar()
 
                 es_navegador = str(self.fuente_camara).lower() == "navegador"
+                es_kinect = isinstance(cap, AdaptadorKinectOpenCV)
+                necesita_captura = (
+                    (not self.standby)
+                    or forzar_sondeo_standby
+                    or (frame_idx == 1)
+                    or (not es_kinect and frame_idx % 25 == 0)
+                )
 
-                if es_navegador:
+                depth_mm: np.ndarray | None = None
+                if not necesita_captura:
+                    ok = True
+                    frame = lienzo_standby
+                    depth_mm = self.ultimo_depth_mm
+                elif es_navegador:
                     raw_subido = obtener_frame_subido_jpeg()
                     if raw_subido:
                         try:
@@ -1078,6 +1497,7 @@ class PipelineReconocimientoLIS:
                 else:
                     ok, frame = cap.read() if (cap and cap.isOpened()) else (False, None)
                     if ok and frame is not None:
+                        depth_mm = getattr(cap, "ultimo_depth_mm", None)
                         if fallos_camara >= 5:
                             logging.info("Cámara reconectada exitosamente en %s.", self.fuente_camara)
                         fallos_camara = 0
@@ -1091,7 +1511,10 @@ class PipelineReconocimientoLIS:
                             cap = self._abrir_camara()
                             fallos_camara = 0
 
-                if not ok or frame is None:
+                if not necesita_captura:
+                    pass
+                elif not ok or frame is None:
+                    depth_mm = None
                     frame = np.full((480, 640, 3), (18, 20, 26), dtype=np.uint8)
                     cv.rectangle(frame, (48, 68), (592, 432), (38, 43, 56), 1)
                     cv.putText(
@@ -1108,6 +1531,11 @@ class PipelineReconocimientoLIS:
                 else:
                     if self.espejo and not es_navegador:
                         frame = cv.flip(frame, 1)
+                        if depth_mm is not None:
+                            depth_mm = cv.flip(depth_mm, 1)
+
+                forzar_sondeo_standby = False
+                self.ultimo_depth_mm = depth_mm
 
                 t_now = time.perf_counter()
                 dt = max(1e-4, t_now - t_prev)
@@ -1117,35 +1545,31 @@ class PipelineReconocimientoLIS:
                 if frame_idx % 150 == 0:
                     self._recargar_galerias()
 
-                if orden_alta.get("activo"):
-                    if self.standby:
-                        self._despertar_sistema(segundos=45.0)
-                elif touch_remoto.get("activo") and self.standby:
-                    touch_remoto["activo"] = False
-                    self.repositorio.guardar_estado_runtime("touch_wake", {"activo": False, "t": time.time()})
-                    self._despertar_sistema(segundos=self.tiempo_standby_cfg)
-
-                # Control de expiración del tiempo activo de Stand-by
-                if not self.standby and not orden_alta.get("activo"):
-                    if time.time() > self.tiempo_expiracion_standby:
-                        self._entrar_en_standby()
-
-                # Si estamos en modo Stand-by: no inferir con redes neuronales (ahorro CPU)
+                # Si estamos en modo Stand-by: no inferir ni redibujar Blueprint/JPEG en cada tick
                 if self.standby:
-                    time.sleep(0.08)
-                    self._dibujar_hud(frame, 0.0, presentes)
-                    guardar_frame_jpeg(frame, calidad=75)
-                    if frame_idx % 30 == 0:
+                    if isinstance(cap, AdaptadorKinectOpenCV) and not cap.pausado:
+                        cap.pausar()
+                    depth_activo_ahora = depth_mm is not None
+                    if frame_idx == 1 or frame_idx % 10 == 0 or depth_activo_ahora != ultimo_depth_publicado:
+                        self._publicar_estado_camara(0.0)
+                        ultimo_depth_publicado = depth_activo_ahora
+                    if (not standby_dibujado) or (frame_idx % 50 == 0):
+                        self._dibujar_hud(lienzo_standby, 0.0, presentes)
+                        guardar_frame_jpeg(lienzo_standby, calidad=75)
                         try:
-                            ok_jpg, buf = cv.imencode(".jpg", frame, [int(cv.IMWRITE_JPEG_QUALITY), 75])
+                            ok_jpg, buf = cv.imencode(".jpg", lienzo_standby, [int(cv.IMWRITE_JPEG_QUALITY), 75])
                             if ok_jpg:
                                 guardar_frame_disco_seguro(buf.tobytes(), self.ruta_frame_compartido)
                         except Exception:
                             pass
+                        if self.mostrar_ventana:
+                            cv.imshow("LIS - Reconocimiento Facial y Gestos", lienzo_standby)
+                        standby_dibujado = True
                     if self.mostrar_ventana:
-                        cv.imshow("LIS - Reconocimiento Facial y Gestos", frame)
-                        if cv.waitKey(1) & 0xFF == 27:
+                        if cv.waitKey(100) & 0xFF == 27:
                             break
+                    else:
+                        time.sleep(0.10)
                     continue
 
                 rgb = np.ascontiguousarray(cv.cvtColor(frame, cv.COLOR_BGR2RGB))
@@ -1153,19 +1577,36 @@ class PipelineReconocimientoLIS:
                 ts_ms = max(ultimo_ts_ms + 1, int(time.time() * 1000))
                 ultimo_ts_ms = ts_ms
 
-                detector_caras.detect_async(mp_img, ts_ms)
-                reconocedor_manos.recognize_async(mp_img, ts_ms)
+                self.ultimas_caras_mp = detector_caras.detect_for_video(mp_img, ts_ms)
+                if self.nombre_enrolando is None:
+                    if frame_idx % 2 == 0 or self.ultimas_manos_mp is None:
+                        self.ultimas_manos_mp = reconocedor_manos.recognize_for_video(mp_img, ts_ms)
+                else:
+                    self.ultimas_manos_mp = None
 
                 cajas: list[tuple[int, int, int, int]] = []
+                detecciones_mp: list[Any] = []
                 if self.ultimas_caras_mp and self.ultimas_caras_mp.detections:
                     for det in self.ultimas_caras_mp.detections:
                         bb = det.bounding_box
                         cajas.append((int(bb.origin_x), int(bb.origin_y), int(bb.width), int(bb.height)))
+                        detecciones_mp.append(det)
 
-                self._actualizar_pistas(frame, cajas)
-                self._procesar_enrolamiento_activo(frame, frame_idx)
+                self._actualizar_pistas(frame, cajas, detecciones_mp=detecciones_mp)
+                self._procesar_enrolamiento_activo(frame, frame_idx, depth_mm=depth_mm)
 
                 self._evaluar_gestos_y_eventos(frame, presentes)
+                for pista in self.pistas:
+                    pista.antispoof_3d = (
+                        evaluar_antispoof_3d(depth_mm, pista.bbox) if depth_mm is not None else None
+                    )
+                if depth_mm is not None and self.capa_kinect != "ninguna":
+                    frame = aplicar_capa_kinect(
+                        frame,
+                        depth_mm,
+                        self.capa_kinect,
+                        cajas=[p.bbox for p in self.pistas],
+                    )
                 self._dibujar_hud(frame, fps_actual, presentes)
 
                 if frame_idx % 2 == 0:
@@ -1178,17 +1619,9 @@ class PipelineReconocimientoLIS:
                     except Exception:
                         pass
 
-                if frame_idx % 15 == 0:
-                    self.repositorio.guardar_estado_runtime(
-                        "camara_estado",
-                        {
-                            "activa": True,
-                            "fps": round(fps_actual, 1),
-                            "rostros_en_cuadro": len(self.pistas),
-                            "fuente": str(self.fuente_camara),
-                            "resolucion": self.resolucion_recorte,
-                        },
-                    )
+                if frame_idx == 1 or frame_idx % 15 == 0 or (depth_mm is not None) != ultimo_depth_publicado:
+                    self._publicar_estado_camara(fps_actual)
+                    ultimo_depth_publicado = depth_mm is not None
 
                 if self.mostrar_ventana:
                     cv.imshow("LIS - Reconocimiento Facial y Gestos", frame)

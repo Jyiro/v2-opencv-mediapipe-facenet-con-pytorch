@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LIS Kiosco - Control de Acceso</title>
+  <style>
+    * {
+      -webkit-box-sizing: border-box;
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #0b1220;
+      color: #e2e8f0;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    .barra-top {
+      background-color: #111c30;
+      border-bottom: 2px solid #243452;
+      padding: 10px 14px;
+      width: 100%;
+    }
+    .tabla-top {
+      display: table;
+      width: 100%;
+    }
+    .celda-top {
+      display: table-cell;
+      vertical-align: middle;
+    }
+    .celda-top-der {
+      display: table-cell;
+      vertical-align: middle;
+      text-align: right;
+    }
+    .titulo-app {
+      font-size: 18px;
+      font-weight: bold;
+      color: #f8fafc;
+      letter-spacing: 0.5px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: bold;
+      margin-left: 6px;
+      border: 1px solid #243452;
+      background-color: #162238;
+      color: #cbd5e1;
+    }
+    .pill-ok {
+      background-color: #064e3b;
+      border-color: #10b981;
+      color: #a7f3d0;
+    }
+    .pill-err {
+      background-color: #7f1d1d;
+      border-color: #ef4444;
+      color: #fecaca;
+    }
+    .contenido {
+      padding: 12px;
+      width: 100%;
+    }
+    .layout-tabla {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+    }
+    .col-izq {
+      display: table-cell;
+      width: 54%;
+      vertical-align: top;
+      padding-right: 8px;
+    }
+    .col-der {
+      display: table-cell;
+      width: 46%;
+      vertical-align: top;
+      padding-left: 8px;
+    }
+    .tarjeta {
+      background-color: #131d31;
+      border: 1px solid #243452;
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .titulo-sec {
+      font-size: 13px;
+      font-weight: bold;
+      color: #93c5fd;
+      text-transform: uppercase;
+      margin: 0 0 8px 0;
+      letter-spacing: 0.5px;
+    }
+    .marco-camara {
+      background-color: #060a12;
+      border: 1px solid #243452;
+      border-radius: 4px;
+      text-align: center;
+      min-height: 220px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    #camara-img {
+      width: 100%;
+      max-height: 320px;
+      height: auto;
+      display: block;
+    }
+    .cam-aviso {
+      padding: 16px 8px;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    .lcd-caja {
+      background-color: #0a2540;
+      border: 2px solid #3b82f6;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-family: "Courier New", Courier, monospace;
+      margin-bottom: 10px;
+    }
+    .lcd-l1 {
+      font-size: 16px;
+      font-weight: bold;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .lcd-l2 {
+      font-size: 14px;
+      color: #dbeafe;
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .btn-grande {
+      display: block;
+      width: 100%;
+      padding: 13px 10px;
+      border: 1px solid #2563eb;
+      border-radius: 6px;
+      background-color: #1d4ed8;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: bold;
+      text-align: center;
+      cursor: pointer;
+      -webkit-tap-highlight-color: rgba(59, 130, 246, 0.3);
+    }
+    .btn-verde {
+      background-color: #059669;
+      border-color: #10b981;
+    }
+    .fila-modo {
+      display: table;
+      width: 100%;
+      margin-bottom: 10px;
+    }
+    .celda-modo {
+      display: table-cell;
+      width: 50%;
+      padding: 0 3px;
+    }
+    .btn-modo {
+      width: 100%;
+      padding: 10px 6px;
+      border-radius: 5px;
+      border: 1px solid #334155;
+      background-color: #1e293b;
+      color: #cbd5e1;
+      font-size: 14px;
+      font-weight: bold;
+    }
+    .btn-modo-in {
+      background-color: #065f46;
+      border-color: #10b981;
+      color: #ffffff;
+    }
+    .btn-modo-out {
+      background-color: #9a3412;
+      border-color: #f97316;
+      color: #ffffff;
+    }
+    .visor-pin {
+      background-color: #070d18;
+      border: 2px solid #334155;
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 22px;
+      font-weight: bold;
+      text-align: center;
+      letter-spacing: 3px;
+      color: #f8fafc;
+      min-height: 46px;
+    }
+    .teclado-tabla {
+      display: table;
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 6px;
+      margin-bottom: 8px;
+    }
+    .teclado-fila {
+      display: table-row;
+    }
+    .teclado-celda {
+      display: table-cell;
+      width: 33.33%;
+    }
+    .btn-tecla {
+      width: 100%;
+      height: 52px;
+      background-color: #1e293b;
+      border: 1px solid #3b4f73;
+      border-radius: 6px;
+      color: #f8fafc;
+      font-size: 20px;
+      font-weight: bold;
+    }
+    .btn-tecla-sec {
+      background-color: #292524;
+      border-color: #78716c;
+      color: #fde68a;
+      font-size: 17px;
+    }
+    .banner-pin {
+      margin-top: 8px;
+      padding: 9px 10px;
+      border-radius: 5px;
+      font-size: 13px;
+      font-weight: bold;
+      text-align: center;
+      display: none;
+    }
+    .banner-ok {
+      display: block;
+      background-color: #064e3b;
+      border: 1px solid #10b981;
+      color: #d1fae5;
+    }
+    .banner-err {
+      display: block;
+      background-color: #7f1d1d;
+      border: 1px solid #ef4444;
+      color: #fee2e2;
+    }
+    .lista-presentes {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+    .item-presente {
+      padding: 6px 8px;
+      margin-bottom: 5px;
+      background-color: #0f172a;
+      border-left: 3px solid #10b981;
+      font-size: 13px;
+      color: #f1f5f9;
+    }
+    @media (max-width: 720px) {
+      .layout-tabla, .col-izq, .col-der {
+        display: block;
+        width: 100%;
+        padding: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="barra-top">
+    <div class="tabla-top">
+      <div class="celda-top">
+        <span class="titulo-app">LIS KIOSCO · CONTROL DE ACCESO</span>
+      </div>
+      <div class="celda-top-der">
+        <span id="badge-conn" class="pill">CONECTANDO...</span>
+        <span id="badge-sala" class="pill">EN SALA: 0</span>
+        <span id="reloj-top" class="pill">--:--</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="contenido">
+    <div class="layout-tabla">
+      <div class="col-izq">
+        <div class="tarjeta">
+          <p class="titulo-sec">Cámara en Vivo</p>
+          <div class="marco-camara">
+            <img id="camara-img" alt="Cámara LIS" style="display:none;" />
+            <div id="camara-aviso" class="cam-aviso">Esperando primer cuadro de cámara...</div>
+          </div>
+
+          <div id="lcd-caja" class="lcd-caja">
+            <div id="lcd-l1" class="lcd-l1">LIS STAND-BY</div>
+            <div id="lcd-l2" class="lcd-l2">TOQUE PARA ACTIVAR</div>
+          </div>
+
+          <button type="button" class="btn-grande" onclick="despertarCamara()">
+            DESPERTAR CÁMARA (TOUCH)
+          </button>
+        </div>
+
+        <div class="tarjeta">
+          <p class="titulo-sec">Presentes en Laboratorio</p>
+          <ul id="lista-presentes" class="lista-presentes">
+            <li class="cam-aviso" style="padding:6px 0;">Sin integrantes dentro todavía.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="col-der">
+        <div class="tarjeta">
+          <p class="titulo-sec">Fichar con PIN (hasta 12 dígitos)</p>
+
+          <div class="fila-modo">
+            <div class="celda-modo">
+              <button id="btn-modo-in" type="button" class="btn-modo btn-modo-in" onclick="fijarModoPin('entrada')">
+                ENTRADA
+              </button>
+            </div>
+            <div class="celda-modo">
+              <button id="btn-modo-out" type="button" class="btn-modo" onclick="fijarModoPin('salida')">
+                SALIDA
+              </button>
+            </div>
+          </div>
+
+          <div id="visor-pin" class="visor-pin">_ _ _ _</div>
+
+          <div class="teclado-tabla">
+            <div class="teclado-fila">
+              <div class="teclado-celda"><button type="button" class="btn-tecla" onclick="teclaPin('1')">1</button></div>
+              <div class="teclado-celda"><button type="button" class="btn-tecla" onclick="teclaPin('2')">2</button></div>
+              <div class="teclado-celda"><button type="button" class="btn-tecla" onclick="teclaPin('3')">3</button></div>
+            </div>
+            <div class="teclado-fila">
+              <div class="teclado-celda"><button type="button" class="btn-tecla" onclick="teclaPin('4')">4</button></div>
+              <div class="teclado-celda"><button type="button" class="btn-tecla" onclick="teclaPin('5')">5</button></div>
+              <div class="teclado-celda"><button type="button" class="btn-tecla" onclick="teclaPin('6')">6</button></div>
+            </div>
+            <div class="teclado-fila">
+              <div class="teclado-celda"><button type="button" class="btn-tecla" onclick="teclaPin('7')">7</button></div>
+              <div class="teclado-celda"><button type="button" class="btn-tecla" onclick="teclaPin('8')">8</button></div>
+              <div class="teclado-celda"><button type="button" class="btn-tecla" onclick="teclaPin('9')">9</button></div>
+            </div>
+            <div class="teclado-fila">
+              <div class="teclado-celda"><button type="button" class="btn-tecla btn-tecla-sec" onclick="borrarPin()">BORRAR</button></div>
+              <div class="teclado-celda"><button type="button" class="btn-tecla" onclick="teclaPin('0')">0</button></div>
+              <div class="teclado-celda"><button type="button" class="btn-tecla btn-tecla-sec" onclick="limpiarPin()">LIMPIAR</button></div>
+            </div>
+          </div>
+
+          <button type="button" class="btn-grande btn-verde" onclick="enviarPin()">
+            FICHAR CON PIN
+          </button>
+
+          <div id="banner-pin" class="banner-pin"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="text/javascript">
+    var pinActual = "";
+    var modoPin = "entrada";
+    var timerBanner = null;
+
+    function peticionJson(metodo, url, cuerpoObj, callback) {
+      var xhr = new XMLHttpRequest();
+      xhr.open(metodo, url, true);
+      xhr.timeout = 4500;
+      if (cuerpoObj !== null) {
+        xhr.setRequestHeader("Content-Type", "application/json");
+      }
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) {
+          return;
+        }
+        var datos = null;
+        try {
+          if (xhr.responseText) {
+            datos = JSON.parse(xhr.responseText);
+          }
+        } catch (e) {
+          datos = null;
+        }
+        callback(xhr.status, datos);
+      };
+      xhr.onerror = function () {
+        callback(0, null);
+      };
+      xhr.ontimeout = function () {
+        callback(0, null);
+      };
+      xhr.send(cuerpoObj !== null ? JSON.stringify(cuerpoObj) : null);
+    }
+
+    function actualizarReloj() {
+      var d = new Date();
+      var hh = d.getHours();
+      var mm = d.getMinutes();
+      var txt = (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm;
+      document.getElementById("reloj-top").innerHTML = txt;
+    }
+
+    function renderPin() {
+      var visor = document.getElementById("visor-pin");
+      if (!pinActual) {
+        visor.innerHTML = "_ _ _ _";
+        return;
+      }
+      var oculto = "";
+      for (var i = 0; i < pinActual.length; i++) {
+        oculto += "*";
+      }
+      visor.innerHTML = oculto;
+    }
+
+    function teclaPin(digito) {
+      if (pinActual.length >= 12) {
+        return;
+      }
+      pinActual += digito;
+      renderPin();
+    }
+
+    function borrarPin() {
+      if (pinActual.length > 0) {
+        pinActual = pinActual.substring(0, pinActual.length - 1);
+      }
+      renderPin();
+    }
+
+    function limpiarPin() {
+      pinActual = "";
+      renderPin();
+    }
+
+    function fijarModoPin(modo) {
+      modoPin = modo;
+      var btnIn = document.getElementById("btn-modo-in");
+      var btnOut = document.getElementById("btn-modo-out");
+      if (modo === "entrada") {
+        btnIn.className = "btn-modo btn-modo-in";
+        btnOut.className = "btn-modo";
+      } else {
+        btnIn.className = "btn-modo";
+        btnOut.className = "btn-modo btn-modo-out";
+      }
+    }
+
+    function mostrarBanner(texto, esOk) {
+      var el = document.getElementById("banner-pin");
+      el.className = esOk ? "banner-pin banner-ok" : "banner-pin banner-err";
+      el.innerHTML = texto;
+      if (timerBanner !== null) {
+        clearTimeout(timerBanner);
+      }
+      timerBanner = setTimeout(function () {
+        el.className = "banner-pin";
+        el.innerHTML = "";
+      }, 4000);
+    }
+
+    function despertarCamara() {
+      peticionJson("POST", "/hardware/touch", {}, function (status) {
+        if (status >= 200 && status < 300) {
+          mostrarBanner("Cámara activada.", true);
+        } else {
+          mostrarBanner("No se pudo activar la cámara.", false);
+        }
+      });
+    }
+
+    function enviarPin() {
+      if (!pinActual) {
+        mostrarBanner("Ingresá un PIN primero.", false);
+        return;
+      }
+      var payload = {
+        pin: pinActual,
+        tipo: modoPin,
+        origen: "tablet-kiosco",
+        metodo: "pin"
+      };
+      peticionJson("POST", "/auth/pin", payload, function (status, datos) {
+        if (status === 200 && datos && datos.ok) {
+          var nombre = (datos.perfil && datos.perfil.nombre) ? datos.perfil.nombre : "Integrante";
+          mostrarBanner(modoPin.toUpperCase() + " OK: " + nombre, true);
+          limpiarPin();
+          refrescarEstado();
+        } else {
+          var err = (datos && datos.error) ? datos.error : "PIN incorrecto.";
+          mostrarBanner(err, false);
+          limpiarPin();
+        }
+      });
+    }
+
+    function actualizarPresentesUI(presentesObj) {
+      var lista = document.getElementById("lista-presentes");
+      var badgeSala = document.getElementById("badge-sala");
+      var html = "";
+      var cantidad = 0;
+
+      if (presentesObj) {
+        for (var clave in presentesObj) {
+          if (presentesObj.hasOwnProperty(clave)) {
+            cantidad += 1;
+            var info = presentesObj[clave] || {};
+            var nombre = info.nombre || clave;
+            var hora = info.hora_entrada ? String(info.hora_entrada).substring(11, 16) : "";
+            html += "<li class='item-presente'>" + nombre + (hora ? " (" + hora + ")" : "") + "</li>";
+          }
+        }
+      }
+
+      badgeSala.innerHTML = "EN SALA: " + cantidad;
+      if (cantidad === 0) {
+        lista.innerHTML = "<li class='cam-aviso' style='padding:6px 0;'>Sin integrantes dentro todavía.</li>";
+      } else {
+        lista.innerHTML = html;
+      }
+    }
+
+    function actualizarLcdUI(fichador) {
+      if (!fichador) {
+        return;
+      }
+      var l1 = document.getElementById("lcd-l1");
+      var l2 = document.getElementById("lcd-l2");
+      var caja = document.getElementById("lcd-caja");
+      l1.innerHTML = fichador.linea1 || "LIS STAND-BY";
+      l2.innerHTML = fichador.linea2 || "";
+
+      var r = parseInt(fichador.r || 10, 10);
+      var g = parseInt(fichador.g || 60, 10);
+      var b = parseInt(fichador.b || 150, 10);
+      caja.style.borderColor = "rgb(" + r + "," + g + "," + b + ")";
+    }
+
+    function refrescarEstado() {
+      peticionJson("GET", "/state", null, function (status, datos) {
+        var badge = document.getElementById("badge-conn");
+        if (status === 200 && datos) {
+          badge.className = "pill pill-ok";
+          badge.innerHTML = "CONECTADO";
+          actualizarPresentesUI(datos.presentes || {});
+          actualizarLcdUI(datos.fichador || null);
+        } else {
+          badge.className = "pill pill-err";
+          badge.innerHTML = "SIN CONEXIÓN";
+        }
+      });
+    }
+
+    function bucleCamara() {
+      var camImg = document.getElementById("camara-img");
+      var camAviso = document.getElementById("camara-aviso");
+      var loader = new Image();
+      loader.onload = function () {
+        camImg.src = loader.src;
+        camImg.style.display = "block";
+        camAviso.style.display = "none";
+        setTimeout(bucleCamara, 200);
+      };
+      loader.onerror = function () {
+        camImg.style.display = "none";
+        camAviso.style.display = "block";
+        setTimeout(bucleCamara, 800);
+      };
+      loader.src = "/frame.jpg?t=" + new Date().getTime();
+    }
+
+    actualizarReloj();
+    setInterval(actualizarReloj, 15000);
+    refrescarEstado();
+    setInterval(refrescarEstado, 2500);
+    bucleCamara();
+  </script>
+</body>
+</html>
+

@@ -1443,6 +1443,8 @@
                       <option value="0">Cámara 0 (Servidor local)</option>
                       <option value="1">Cámara 1 (Puerto USB)</option>
                       <option value="2">Cámara 2 (Auxiliar)</option>
+                      <option value="kinect_rgb">Kinect v1 (RGB + Profundidad 3D)</option>
+                      <option value="kinect_ir">Kinect v1 (Infrarrojo IR + 3D)</option>
                       <option value="droidcam">Stream IP / DroidCam</option>
                       <option value="navegador">Cámara de este navegador</option>
                       <option value="simulada">Señal sintética de prueba</option>
@@ -1480,12 +1482,25 @@
                     Transmite cuadros JPEG desde este dispositivo hacia el motor de inferencia local.
                   </div>
                 </div>
+
+                <!-- Configuración de capa 3D Microsoft Kinect -->
+                <div id="panel-kinect" class="cam-toolbar-row" style="display:none; padding-top:6px; border-top:1px solid var(--border);">
+                  <span class="cam-toolbar-label">Capa 3D Kinect</span>
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <span id="badge-kinect-3d" class="badge badge-neutral">ESPERANDO 3D</span>
+                    <select id="sel-capa-kinect" style="width:auto; padding:4px 8px; font-size:0.74rem;" onchange="cambiarCapaKinect(this.value)">
+                      <option value="puntos" selected>Puntos 3D (malla + relieve facial)</option>
+                      <option value="profundidad">Mapa térmico 3D translúcido</option>
+                      <option value="ninguna">Sin capa (solo video + badge 3D)</option>
+                    </select>
+                  </div>
+                </div>
               </div>
 
               <div class="video-box">
                 <img id="img-camara" src="/video_feed" alt="Flujo de video del módulo de visión" />
                 <div class="video-Overlay-meta">
-                  <span>[ BLAZEFACE + VGGFACE2 512-D ]</span>
+                  <span id="lbl-motor-overlay">[ BLAZEFACE + EDGEFACE-S 512-D · 5P+TTA ]</span>
                   <span>[ PALMA: INGRESO · PULGAR: EGRESO ]</span>
                 </div>
                 <!-- HUD de Enrolamiento Guiado por Poses -->
@@ -1501,6 +1516,7 @@
                     <div id="hud-guiado-paso-badge" class="badge badge-blue">POSE 1 / 5</div>
                     <div id="hud-guiado-instruccion" class="hud-guiado-instruccion">Mirada al frente</div>
                     <div id="hud-guiado-feedback" class="hud-guiado-feedback">Mantenga el rostro centrado hacia la cámara</div>
+                    <div id="hud-guiado-kinect" style="display:none; gap:6px; flex-wrap:wrap; justify-content:center; margin-top:4px;"></div>
                     <div id="hud-guiado-pills" class="hud-guiado-pills"></div>
                   </div>
                 </div>
@@ -2610,14 +2626,26 @@
     async function alCambiarSelectorCamara(val) {
       const pnlDroid = document.getElementById('panel-droidcam');
       const pnlNav = document.getElementById('panel-camara-navegador');
+      const pnlKinect = document.getElementById('panel-kinect');
+      const esKinect = (val === 'kinect_rgb' || val === 'kinect_ir');
       pnlDroid.style.display = (val === 'droidcam') ? 'flex' : 'none';
       pnlNav.style.display = (val === 'navegador') ? 'flex' : 'none';
+      if (pnlKinect) pnlKinect.style.display = esKinect ? 'flex' : 'none';
 
       if (val !== 'droidcam' && val !== 'navegador') {
         if (streamLocalWebcam) detenerCamaraNavegador(false);
-        await apiPost('/camara/configurar', { fuente: val });
+        const payload = { fuente: val };
+        if (esKinect) {
+          payload.capa_kinect = document.getElementById('sel-capa-kinect')?.value || 'puntos';
+        }
+        await apiPost('/camara/configurar', payload);
         actualizarEstado();
       }
+    }
+
+    async function cambiarCapaKinect(capa) {
+      await apiPost('/camara/configurar', { capa_kinect: capa });
+      actualizarEstado();
     }
 
     async function conectarDroidcam() {
@@ -3038,15 +3066,40 @@
 
         const camSt = st.camara_runtime || {};
         const fuenteActiva = (st.orden_camara?.fuente || camSt.fuente || '0').toLowerCase();
+        const esKinectRgb = (fuenteActiva === 'kinect_rgb' || fuenteActiva === 'kinect');
+        const esKinectIr = (fuenteActiva === 'kinect_ir');
+        const esKinect = esKinectRgb || esKinectIr;
         const badge = document.getElementById('badge-fuente-activa');
         const textoBadge = (fuenteActiva === 'navegador')
           ? 'NAVEGADOR'
-          : (fuenteActiva.startsWith('http') ? 'STREAM IP' : `LOCAL #${fuenteActiva}`);
+          : (esKinectIr
+            ? 'KINECT IR+3D'
+            : (esKinectRgb
+              ? 'KINECT RGB+3D'
+              : (fuenteActiva.startsWith('http') ? 'STREAM IP' : `LOCAL #${fuenteActiva}`)));
         if (badge) {
           const esNav = (fuenteActiva === 'navegador');
           const esIp = fuenteActiva.startsWith('http');
           badge.textContent = textoBadge;
-          badge.className = 'badge ' + (esNav ? 'badge-green' : (esIp ? 'badge-amber' : 'badge-neutral'));
+          badge.className = 'badge ' + (esNav ? 'badge-green' : (esKinect ? 'badge-blue' : (esIp ? 'badge-amber' : 'badge-neutral')));
+        }
+        const selCam = document.getElementById('sel-fuente-camara');
+        if (selCam && document.activeElement !== selCam) {
+          const valorSel = esKinectRgb ? 'kinect_rgb' : (esKinectIr ? 'kinect_ir' : fuenteActiva);
+          if ([...selCam.options].some(o => o.value === valorSel)) selCam.value = valorSel;
+        }
+        const pnlKinect = document.getElementById('panel-kinect');
+        if (pnlKinect) pnlKinect.style.display = esKinect ? 'flex' : 'none';
+        const capaKinect = st.orden_camara?.capa_kinect || camSt.capa_kinect || 'puntos';
+        const selCapa = document.getElementById('sel-capa-kinect');
+        if (selCapa && document.activeElement !== selCapa && [...selCapa.options].some(o => o.value === capaKinect)) {
+          selCapa.value = capaKinect;
+        }
+        const badge3d = document.getElementById('badge-kinect-3d');
+        if (badge3d) {
+          const activo3d = Boolean(camSt.kinect_depth_activo);
+          badge3d.textContent = activo3d ? '3D ACTIVO' : 'ESPERANDO 3D';
+          badge3d.className = 'badge ' + (activo3d ? 'badge-green' : 'badge-amber');
         }
 
         // Actualizar cotas en vivo dentro del plano isométrico CAD
@@ -3071,17 +3124,21 @@
           banner.classList.remove('show');
         }
 
-        // Overlay de alta guiada por poses sobre el video
+        // Overlay de alta guiada por poses / Barrido Libre 3D sobre el video
         const hudGuiado = document.getElementById('hud-guiado-overlay');
         if (hudGuiado) {
           if (enr.activo && enr.guiado) {
             hudGuiado.style.display = 'flex';
+            const esLibre = Boolean(enr.modo_libre);
+            const hechasList = Array.isArray(enr.hechas) ? enr.hechas : [];
             const idxPaso = (enr.indice_paso ?? 0) + 1;
             const totPasos = enr.total_pasos || enr.muestras_totales || 5;
 
             const badgePaso = document.getElementById('hud-guiado-paso-badge');
             if (badgePaso) {
-              badgePaso.textContent = `POSE ${idxPaso} / ${totPasos}`;
+              badgePaso.textContent = esLibre
+                ? `BARRIDO 3D · ${hechasList.length} / ${totPasos}`
+                : `POSE ${idxPaso} / ${totPasos}`;
               badgePaso.className = 'badge ' + (enr.coincide ? 'badge-green' : 'badge-blue');
             }
 
@@ -3096,6 +3153,24 @@
               feedbackEl.style.color = enr.coincide ? '#34D399' : '#93C5FD';
             }
 
+            const kinectEl = document.getElementById('hud-guiado-kinect');
+            if (kinectEl) {
+              const v3d = enr.verificacion_3d || {};
+              if (esLibre && v3d.tiene_profundidad) {
+                kinectEl.style.display = 'flex';
+                const distTxt = v3d.distancia_cm ? `${Math.round(v3d.distancia_cm)} cm` : '--';
+                const pctTxt = `${v3d.cobertura_pct ?? 0}%`;
+                kinectEl.innerHTML = [
+                  `<span class="badge ${v3d.distancia_ok ? 'badge-green' : 'badge-red'}">DIST: ${distTxt}</span>`,
+                  `<span class="badge ${v3d.puntos_ok ? 'badge-green' : 'badge-red'}">PUNTOS 3D: ${pctTxt}</span>`,
+                  `<span class="badge ${v3d.es_3d_real ? 'badge-green' : 'badge-amber'}">VOLUMEN 3D</span>`,
+                ].join('');
+              } else {
+                kinectEl.style.display = 'none';
+                kinectEl.innerHTML = '';
+              }
+            }
+
             const elipseProg = document.getElementById('hud-oval-progreso');
             if (elipseProg) {
               const ratio = Math.max(0.0, Math.min(1.0, enr.progreso_sostener || 0));
@@ -3107,14 +3182,27 @@
 
             const contPills = document.getElementById('hud-guiado-pills');
             if (contPills) {
-              const nombresPoses = ['FRENTE', 'DERECHA', 'IZQUIERDA', 'ARRIBA', 'ABAJO'].slice(0, totPasos);
-              const capturadas = enr.muestras_capturadas || 0;
-              contPills.innerHTML = nombresPoses.map((p, idx) => {
-                const esComp = idx < capturadas;
-                const esAct = (idx === (enr.indice_paso || 0));
-                const cls = esComp ? 'hud-pose-pill done' : (esAct ? 'hud-pose-pill active' : 'hud-pose-pill');
-                return `<span class="${cls}">${p}</span>`;
-              }).join('');
+              if (esLibre) {
+                const mapSec = { frente: 'CENTRO', derecha: 'DER', izquierda: 'IZQ', arriba: 'ARRIBA', abajo: 'ABAJO' };
+                const secs = Array.isArray(enr.sectores_objetivo)
+                  ? enr.sectores_objetivo
+                  : ['frente', 'derecha', 'izquierda', 'arriba', 'abajo'].slice(0, totPasos);
+                contPills.innerHTML = secs.map(sec => {
+                  const esComp = hechasList.includes(sec);
+                  const esAct = (sec === enr.sector_activo) && !esComp;
+                  const cls = esComp ? 'hud-pose-pill done' : (esAct ? 'hud-pose-pill active' : 'hud-pose-pill');
+                  return `<span class="${cls}">${mapSec[sec] || sec.toUpperCase()}</span>`;
+                }).join('');
+              } else {
+                const nombresPoses = ['FRENTE', 'DERECHA', 'IZQUIERDA', 'ARRIBA', 'ABAJO'].slice(0, totPasos);
+                const capturadas = enr.muestras_capturadas || 0;
+                contPills.innerHTML = nombresPoses.map((p, idx) => {
+                  const esComp = idx < capturadas;
+                  const esAct = (idx === (enr.indice_paso || 0));
+                  const cls = esComp ? 'hud-pose-pill done' : (esAct ? 'hud-pose-pill active' : 'hud-pose-pill');
+                  return `<span class="${cls}">${p}</span>`;
+                }).join('');
+              }
             }
           } else {
             hudGuiado.style.display = 'none';
@@ -3304,13 +3392,29 @@
           `).join('');
         }
 
-        // Sincronización Hot-Swap Multi-Resolución
+        // Sincronización motor activo y resolución
+        const modeloActivo = String(st.config_reconocimiento?.modelo || 'vggface2').toLowerCase();
+        const esEdgeFace = modeloActivo.includes('edgeface');
+        const lblMotor = document.getElementById('lbl-motor-overlay');
+        if (lblMotor) {
+          lblMotor.textContent = esEdgeFace
+            ? '[ BLAZEFACE + EDGEFACE-S 512-D · 5P+TTA ]'
+            : '[ BLAZEFACE + VGGFACE2 512-D ]';
+        }
         const badgeRes = document.getElementById('badge-res-activa');
-        if (badgeRes) badgeRes.textContent = `${resActiva}×${resActiva} PX`;
+        if (badgeRes) badgeRes.textContent = esEdgeFace ? 'EDGEFACE-S 112PX' : `${resActiva}×${resActiva} PX`;
         const selHs1 = document.getElementById('sel-hotswap-res');
-        if (selHs1 && document.activeElement !== selHs1) selHs1.value = String(resActiva);
+        if (selHs1) {
+          if (document.activeElement !== selHs1) selHs1.value = String(esEdgeFace ? 112 : resActiva);
+          selHs1.disabled = esEdgeFace;
+          selHs1.title = esEdgeFace ? 'Resolución nativa fija 112×112 px en EdgeFace-S' : '';
+        }
         const selHs2 = document.getElementById('sel-hotswap-res-alta');
-        if (selHs2 && document.activeElement !== selHs2) selHs2.value = String(resActiva);
+        if (selHs2) {
+          if (document.activeElement !== selHs2) selHs2.value = String(esEdgeFace ? 112 : resActiva);
+          selHs2.disabled = esEdgeFace;
+          selHs2.title = esEdgeFace ? 'Resolución nativa fija 112×112 px en EdgeFace-S' : '';
+        }
 
       } catch (e) {
         document.getElementById('lbl-portero').textContent = 'Sin conexión con Portero';

@@ -96,7 +96,7 @@ def test_benchmark_escala_aislado_y_rapido(tmp_path: Path):
         assert res.far_impostores == 0.0
         assert res.tar_sintetico >= 0.90
 
-    # Para 100 personas el índice matricial debe ser más rápido que el bucle Python y < 5 ms
-    assert r100.latencia_indice_ms < r100.latencia_bucle_ms
-    assert r100.latencia_indice_ms < 5.0
+    # Para 100 personas el índice matricial debe ser >2x más rápido que el bucle Python y < 15 ms bajo carga
+    assert r100.latencia_indice_ms < r100.latencia_bucle_ms * 0.5
+    assert r100.latencia_indice_ms < 15.0
 

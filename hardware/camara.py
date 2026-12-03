@@ -112,6 +112,12 @@ def normalizar_origen_camara(origen: int | str) -> int | str:
     if texto.lower() in ("simulada", "simulado", "mock", "virtual"):
         return "simulada"
 
+    clave_kinect = texto.lower().replace("-", "_")
+    if clave_kinect in ("kinect", "kinect_rgb"):
+        return "kinect_rgb"
+    if clave_kinect == "kinect_ir":
+        return "kinect_ir"
+
     # Si parece una IP o URL con puerto (ej. 192.168.100.18:4747)
     if ":" in texto or "." in texto:
         if not (texto.startswith("http://") or texto.startswith("https://") or texto.startswith("rtsp://")):
@@ -345,3 +351,57 @@ class FuenteDeVideo:
 
     def release(self) -> None:
         self.liberar()
+
+
+class LectorVideoSeguro:
+    """Envuelve un ``VideoCapture`` en hilo lector para que ``read()`` nunca bloquee."""
+
+    def __init__(self, cap: Any) -> None:
+        self._cap = cap
+        self._lock = threading.Lock()
+        self._ultimo_frame: np.ndarray | None = None
+        self._ts_ultimo: float = 0.0
+        self._activo = True
+        self._hilo = threading.Thread(
+            target=self._bucle_lectura, daemon=True, name="LectorVideoSeguro"
+        )
+        self._hilo.start()
+
+    def _bucle_lectura(self) -> None:
+        while self._activo and self._cap is not None:
+            try:
+                ok, frame = self._cap.read()
+            except Exception:
+                ok, frame = False, None
+            if not self._activo:
+                break
+            if ok and frame is not None:
+                with self._lock:
+                    self._ultimo_frame = frame
+                    self._ts_ultimo = time.perf_counter()
+            else:
+                time.sleep(0.03)
+
+    def isOpened(self) -> bool:
+        return bool(self._activo and self._cap is not None and self._cap.isOpened())
+
+    def read(self, max_edad_seg: float = 2.0) -> tuple[bool, np.ndarray | None]:
+        if not self._activo:
+            return False, None
+        with self._lock:
+            if self._ultimo_frame is None:
+                return False, None
+            if (time.perf_counter() - self._ts_ultimo) > max_edad_seg:
+                return False, None
+            return True, self._ultimo_frame.copy()
+
+    def release(self) -> None:
+        self._activo = False
+        if self._hilo.is_alive():
+            self._hilo.join(timeout=0.25)
+        if not self._hilo.is_alive() and self._cap is not None:
+            try:
+                self._cap.release()
+            except Exception:
+                pass
+            self._cap = None
