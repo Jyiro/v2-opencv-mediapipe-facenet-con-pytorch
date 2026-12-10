@@ -41,10 +41,10 @@ set -e
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
 git pull --ff-only || true
-exec "$DIR/.venv-lis/bin/python" "$DIR/iniciar_demo.py" "$@"
+exec "$DIR/.venv-lis/bin/python" "$DIR/iniciar_demo.py" --sin-ventana --host 0.0.0.0 "$@"
 EOF
 chmod +x iniciar_mint.sh
 
 echo "Listo. Cerrá y volvé a abrir sesión para aplicar grupos dialout/plugdev."
-echo "Para iniciar ejecutá: ./iniciar_mint.sh (o --sin-ventana en modo headless)"
+echo "Para iniciar ejecutá: ./iniciar_mint.sh (ya arranca headless y con --host 0.0.0.0)"
 

@@ -17,7 +17,7 @@ Type=simple
 User=lis
 WorkingDirectory=/home/lis/Reconocimiento-Facial-LIS/opencv-mediapipe-facenet-con-pytorch
 ExecStartPre=-/usr/bin/git pull --ff-only
-ExecStart=/home/lis/Reconocimiento-Facial-LIS/opencv-mediapipe-facenet-con-pytorch/.venv-lis/bin/python /home/lis/Reconocimiento-Facial-LIS/opencv-mediapipe-facenet-con-pytorch/iniciar_demo.py --sin-ventana
+ExecStart=/home/lis/Reconocimiento-Facial-LIS/opencv-mediapipe-facenet-con-pytorch/.venv-lis/bin/python /home/lis/Reconocimiento-Facial-LIS/opencv-mediapipe-facenet-con-pytorch/iniciar_demo.py --sin-ventana --host 0.0.0.0
 Restart=on-failure
 RestartSec=5
 Environment=PYTHONUNBUFFERED=1
