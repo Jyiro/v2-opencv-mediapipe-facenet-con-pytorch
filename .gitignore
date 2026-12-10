@@ -218,6 +218,12 @@ datos/*.tmp
 datos/*.jsonl
 datos/*.txt
 datos/backups/
+datos/pendientes/
 !datos/.gitkeep
 datos/pruebas_locales/
-modelos_onnx/
+modelos_onnx/*
+!modelos_onnx/edgeface_s_gamma_05.onnx
+.agents/
+../.agents/
+.venv-lis/
+iniciar_mint.sh

@@ -1,0 +1,9 @@
+# Dependencias livianas para despliegue EdgeFace-S ONNX en Linux Mint (sin PyTorch)
+numpy>=1.26,<3
+opencv-python>=4.9
+mediapipe>=0.10.14
+onnxruntime>=1.18
+pyserial>=3.5
+sqlite-vec>=0.1.6
+pytest>=8.0
+

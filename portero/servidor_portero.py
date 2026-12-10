@@ -1,10 +1,12 @@
 from __future__ import annotations
+from datetime import datetime, timezone
 import json
 import logging
 import os
 import sys
 import threading
 import time
+import tomllib
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -22,8 +24,17 @@ from hardware.camara import (
     obtener_frame_jpeg,
     obtener_preview_pruebas_jpeg,
 )
-from nucleo.base_datos import RepositorioLIS
-from nucleo.eventos import ahora_iso, crear_evento, derivar_estado, validar_evento
+from nucleo.auth import GestorSesiones, validar_formato_pin
+from nucleo.base_datos import RepositorioLIS, normalizar_slug
+from nucleo.eventos import (
+    _parse_iso,
+    ahora_iso,
+    calcular_estadisticas_reales,
+    crear_evento,
+    derivar_estado,
+    exportar_estadisticas_csv,
+    validar_evento,
+)
 
 RUTA_JSONL = PROYECTO_DIR / "datos" / "portero_eventos.jsonl"
 RUTA_TABLERO = PROYECTO_DIR / "tablero" / "index.html"
@@ -32,6 +43,118 @@ RUTA_FRAME = PROYECTO_DIR / "datos" / "ultimo_frame.jpg"
 
 repositorio = RepositorioLIS()
 fichador = ClienteFichadorSerie(repositorio=repositorio)
+gestor_sesiones = GestorSesiones()
+_mant_lock = threading.Lock()
+_mant_detener: threading.Event | None = None
+_mant_hilo: threading.Thread | None = None
+
+
+def leer_config_portero() -> dict[str, Any]:
+    """Lee parámetros del servidor desde config.toml sin requerir dependencias externas."""
+    ruta = PROYECTO_DIR / "config.toml"
+    if not ruta.exists():
+        return {}
+    try:
+        with open(ruta, "rb") as f:
+            return dict(tomllib.load(f).get("parametros", {}))
+    except Exception:
+        return {}
+
+
+def leer_encargado_inicial() -> dict[str, Any]:
+    """Lee la configuración opcional [encargado_inicial] (con pin_hash scrypt) desde config.toml."""
+    ruta = PROYECTO_DIR / "config.toml"
+    if not ruta.exists():
+        return {}
+    try:
+        with open(ruta, "rb") as f:
+            return dict(tomllib.load(f).get("encargado_inicial", {}))
+    except Exception:
+        return {}
+
+
+def asegurar_encargado_inicial(repo: RepositorioLIS | None = None) -> bool:
+    """Siembra al Encargado inicial en la BD productiva cuando no existen encargados cargados."""
+    r = repo or repositorio
+    try:
+        ruta_prod = (PROYECTO_DIR / "datos" / "lis_maestra.db").resolve()
+        if Path(r.ruta_db).resolve() != ruta_prod:
+            return False
+    except Exception:
+        return False
+
+    if r.hay_encargados():
+        return False
+
+    cfg = leer_encargado_inicial()
+    nombre = str(cfg.get("nombre") or "").strip()
+    legajo = str(cfg.get("legajo") or "").strip()
+    pin_hash = str(cfg.get("pin_hash") or "").strip()
+    rol = str(cfg.get("rol") or "Encargado").strip() or "Encargado"
+    proyecto = str(cfg.get("proyecto") or "LIS").strip() or "LIS"
+    if not (nombre and legajo and pin_hash.startswith("scrypt$")):
+        return False
+
+    perfil = r.crear_o_actualizar_persona(
+        nombre=nombre,
+        rol=rol,
+        proyecto=proyecto,
+        legajo=legajo,
+        pin=None,
+        pin_pendiente=True,
+        estado_alta="aprobada",
+    )
+    with r._conectar() as conn:
+        conn.execute(
+            "UPDATE personas SET pin_hash = ?, pin = '***', pin_pendiente = 0, "
+            "estado_alta = 'aprobada', rol = ? WHERE id = ?",
+            (pin_hash, rol, perfil["id"]),
+        )
+    return True
+
+
+def _es_evento_de_hoy(ev: dict[str, Any]) -> bool:
+    t_str = str(ev.get("t") or "")
+    if not t_str:
+        return False
+    hoy_local = datetime.now().astimezone().date()
+    try:
+        return _parse_iso(t_str).astimezone().date() == hoy_local
+    except Exception:
+        return t_str.startswith(datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+
+
+def _iniciar_hilo_mantenimiento(intervalo_seg: float | None = None) -> None:
+    """Inicia demonio periódico cada ~5 min: checkpoint WAL, limpieza de fotos vencidas y backup rotativo."""
+    global _mant_detener, _mant_hilo
+    cfg = leer_config_portero()
+    intervalo = max(30.0, float(intervalo_seg or cfg.get("intervalo_mantenimiento_segundos", 300)))
+    with _mant_lock:
+        if _mant_hilo is not None and _mant_hilo.is_alive():
+            return
+        evento_stop = threading.Event()
+        _mant_detener = evento_stop
+
+        def _loop() -> None:
+            while not evento_stop.wait(intervalo):
+                try:
+                    repositorio.hacer_checkpoint_wal()
+                    repositorio.limpiar_fotos_pendientes_expiradas()
+                    repositorio.crear_backup_rotativo()
+                except Exception:
+                    logging.debug("Error en mantenimiento periódico de BD", exc_info=True)
+
+        _mant_hilo = threading.Thread(target=_loop, daemon=True, name="MantenimientoBD-LIS")
+        _mant_hilo.start()
+
+
+def _detener_hilo_mantenimiento() -> None:
+    global _mant_detener, _mant_hilo
+    with _mant_lock:
+        if _mant_detener is not None:
+            _mant_detener.set()
+            _mant_detener = None
+        _mant_hilo = None
 
 
 class GestorEventosPortero:
@@ -134,6 +257,7 @@ class ServidorPortero:
         self.hilo.start()
 
     def detener(self) -> None:
+        _detener_hilo_mantenimiento()
         if self.httpd:
             self.httpd.shutdown()
             self.httpd.server_close()
@@ -212,15 +336,87 @@ class ManejadorPortero(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         pass
 
-    def _responder_json(self, codigo: int, payload: Any) -> None:
+    def _ip_cliente(self) -> str:
+        try:
+            return str(self.client_address[0])
+        except Exception:
+            return "127.0.0.1"
+
+    def _enviar_cabeceras_cors(self) -> None:
+        origen = self.headers.get("Origin")
+        if origen:
+            self.send_header("Access-Control-Allow-Origin", origen)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Vary", "Origin")
+        else:
+            self.send_header("Access-Control-Allow-Origin", "*")
+
+    def _responder_json(
+        self, codigo: int, payload: Any, *, cookies: list[str] | None = None
+    ) -> None:
         cuerpo = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(codigo)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(cuerpo)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        for ck in cookies or ():
+            self.send_header("Set-Cookie", ck)
+        self._enviar_cabeceras_cors()
         self.end_headers()
         self.wfile.write(cuerpo)
+
+    def _responder_bytes(
+        self,
+        codigo: int,
+        content_type: str,
+        contenido: bytes,
+        *,
+        filename: str | None = None,
+    ) -> None:
+        self.send_response(codigo)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(contenido)))
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.end_headers()
+        self.wfile.write(contenido)
+
+    def _es_cliente_local(self) -> bool:
+        ip = str(self.client_address[0] if getattr(self, "client_address", None) else "").strip()
+        return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+    def _requerir_local(
+        self,
+        mensaje: str = "Esta operación solo está disponible en la computadora principal de puerta.",
+    ) -> bool:
+        if self._es_cliente_local():
+            return True
+        self._responder_json(403, {"ok": False, "error": mensaje})
+        return False
+
+    def _sesion_actual(self, *, refrescar: bool = False) -> dict[str, Any] | None:
+        return gestor_sesiones.obtener_sesion(
+            self.headers.get("Cookie"), refrescar_actividad=refrescar
+        )
+
+    def _requerir_sesion(self) -> dict[str, Any] | None:
+        ses = self._sesion_actual(refrescar=True)
+        if not ses:
+            self._responder_json(401, {"ok": False, "error": "Sesión no iniciada o expirada."})
+            return None
+        return ses
+
+    def _requerir_encargado(self) -> dict[str, Any] | None:
+        ses = self._requerir_sesion()
+        if not ses:
+            return None
+        if not ses.get("es_encargado"):
+            self._responder_json(
+                403, {"ok": False, "error": "Acceso restringido a Encargados / Docentes."}
+            )
+            return None
+        return ses
 
     def _leer_body_json(self) -> Any:
         largo = int(self.headers.get("Content-Length", "0"))
@@ -231,7 +427,7 @@ class ManejadorPortero(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self) -> None:
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._enviar_cabeceras_cors()
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Device-Token")
         self.end_headers()
@@ -254,6 +450,8 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             return
 
         if ruta in ("/kiosco", "/kiosco/"):
+            if not self._requerir_local("El modo kiosco solo funciona en la computadora principal."):
+                return
             if not RUTA_KIOSCO.exists():
                 self._responder_json(404, {"error": "No se encontró tablero/kiosco.html"})
                 return
@@ -294,6 +492,20 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             )
             return
 
+        if ruta == "/auth/me":
+            ses = self._sesion_actual(refrescar=False)
+            self._responder_json(
+                200,
+                {
+                    "ok": True,
+                    "autenticado": bool(ses),
+                    "usuario": ses,
+                    "hay_encargados": repositorio.hay_encargados(),
+                    "cliente_local": self._es_cliente_local(),
+                },
+            )
+            return
+
         if ruta == "/state":
             eventos = asegurar_jsonl_sincronizado()
             estado = derivar_estado(eventos)
@@ -308,24 +520,159 @@ class ManejadorPortero(BaseHTTPRequestHandler):
                 },
             )
             modelo_activo = str(cfg_rec.get("modelo", "edgeface_s_gamma_05"))
-            estado["perfiles"] = repositorio.listar_personas(modelo=modelo_activo)
-            estado["catalogo_inventario"] = repositorio.listar_inventario()
-            estado["fichador"] = rt.get("fichador_lcd", fichador.estado)
-            estado["enrolamiento"] = rt.get(
-                "orden_enrolamiento", {"activo": False, "estado": "inactivo"}
-            )
-            estado["camara_runtime"] = rt.get(
-                "camara_estado", {"activa": False, "fps": 0.0, "rostros_en_cuadro": 0, "fuente": "0", "resolucion": 112}
-            )
-            estado["orden_camara"] = rt.get("orden_camara", {"fuente": "0", "capa_kinect": "puntos"})
-            estado["pruebas"] = rt.get("pruebas_estado", {})
-            estado["pruebas_config"] = rt.get("pruebas_config", {})
+            tocar = str(qs.get("tocar", ["0"])[0]) == "1"
+            ses = self._sesion_actual(refrescar=tocar)
+            hay_enc = repositorio.hay_encargados()
+            es_enc = bool(ses and ses.get("es_encargado"))
+            es_local = self._es_cliente_local()
+
+            estado["cliente_local"] = es_local
+            estado["sesion"] = {
+                "autenticado": bool(ses),
+                "usuario": ses,
+                "es_encargado": es_enc,
+                "hay_encargados": hay_enc,
+                "cliente_local": es_local,
+            }
             estado["config_reconocimiento"] = cfg_rec
-            estado["ultimos_eventos"] = list(reversed(eventos[-40:]))
+
+            if not es_local:
+                estado["fichador"] = {}
+                estado["enrolamiento"] = {"activo": False, "estado": "inactivo"}
+                estado["camara_runtime"] = {
+                    "activa": False,
+                    "fps": 0.0,
+                    "rostros_en_cuadro": 0,
+                    "fuente": "0",
+                    "resolucion": 112,
+                }
+                if es_enc:
+                    estado["catalogo_inventario"] = repositorio.listar_inventario()
+                    estado["perfiles"] = repositorio.listar_personas(modelo=modelo_activo)
+                    estado["altas_pendientes"] = repositorio.listar_altas_pendientes()
+                    estado["ultimos_eventos"] = list(reversed(eventos[-40:]))
+                else:
+                    estado["presentes"] = {}
+                    estado["invitados_presentes"] = {}
+                    estado["invitados_hoy"] = []
+                    estado["prestamos"] = {}
+                    estado["ultimos_eventos"] = []
+                    estado["perfiles"] = []
+                    estado["altas_pendientes"] = []
+                    estado["total_eventos_validos"] = 0
+                    estado["catalogo_inventario"] = []
+            else:
+                estado["catalogo_inventario"] = repositorio.listar_inventario()
+                estado["fichador"] = rt.get("fichador_lcd", fichador.estado)
+                estado["enrolamiento"] = rt.get(
+                    "orden_enrolamiento", {"activo": False, "estado": "inactivo"}
+                )
+                estado["camara_runtime"] = rt.get(
+                    "camara_estado", {"activa": False, "fps": 0.0, "rostros_en_cuadro": 0, "fuente": "0", "resolucion": 112}
+                )
+                estado["orden_camara"] = rt.get("orden_camara", {"fuente": "0", "capa_kinect": "puntos"})
+
+                if es_enc or not hay_enc:
+                    estado["perfiles"] = repositorio.listar_personas(modelo=modelo_activo)
+                    estado["altas_pendientes"] = repositorio.listar_altas_pendientes()
+                    estado["pruebas"] = rt.get("pruebas_estado", {})
+                    estado["pruebas_config"] = rt.get("pruebas_config", {})
+                    estado["ultimos_eventos"] = list(reversed(eventos[-40:]))
+                else:
+                    estado["perfiles"] = []
+                    estado["total_perfiles"] = len(repositorio.listar_personas(modelo=modelo_activo))
+                    estado["altas_pendientes"] = []
+                    estado["ultimos_eventos"] = list(reversed([ev for ev in eventos if _es_evento_de_hoy(ev)][-30:]))
+
             self._responder_json(200, estado)
             return
 
+        if ruta == "/api/mi-perfil":
+            ses = self._requerir_sesion()
+            if not ses:
+                return
+            dias_param = str(qs.get("dias", ["30"])[0]).strip().lower()
+            dias = None if dias_param in ("", "todo", "all") else max(1, int(dias_param))
+            eventos = asegurar_jsonl_sincronizado()
+            cfg_rec = repositorio.leer_estado_runtime("config_reconocimiento", {})
+            modelo_activo = str(cfg_rec.get("modelo", "edgeface_s_gamma_05"))
+            perfil = repositorio.obtener_persona(ses["persona_id"], modelo=modelo_activo)
+            stats = calcular_estadisticas_reales(
+                eventos, [perfil] if perfil else [], filtro_persona_id=ses["nombre"], dias=dias
+            )
+            estado_der = derivar_estado(eventos)
+            mis_eventos = [
+                ev for ev in reversed(eventos)
+                if str(ev.get("persona_id") or "").lower() in (ses["persona_id"].lower(), ses["nombre"].lower())
+                or str((ev.get("meta") or {}).get("nombre") or "").lower() == ses["nombre"].lower()
+            ][:40]
+            mis_prestamos = [
+                v for v in estado_der.get("prestamos", {}).values()
+                if str(v.get("persona_id") or "").lower() in (ses["persona_id"].lower(), ses["nombre"].lower())
+            ]
+            self._responder_json(
+                200,
+                {
+                    "ok": True,
+                    "usuario": ses,
+                    "perfil": perfil,
+                    "estadisticas": stats,
+                    "mis_eventos": mis_eventos,
+                    "mis_prestamos": mis_prestamos,
+                },
+            )
+            return
+
+        if ruta in ("/api/estadisticas", "/api/estadisticas/exportar.csv"):
+            ses = self._requerir_encargado()
+            if not ses:
+                return
+            dias_param = str(qs.get("dias", ["30"])[0]).strip().lower()
+            dias = None if dias_param in ("", "todo", "all") else max(1, int(dias_param))
+            eventos = asegurar_jsonl_sincronizado()
+            cfg_rec = repositorio.leer_estado_runtime("config_reconocimiento", {})
+            modelo_activo = str(cfg_rec.get("modelo", "edgeface_s_gamma_05"))
+            personas = repositorio.listar_personas(modelo=modelo_activo)
+            stats = calcular_estadisticas_reales(eventos, personas, dias=dias)
+            if ruta.endswith(".csv"):
+                csv_bytes = exportar_estadisticas_csv(stats, eventos)
+                self._responder_bytes(
+                    200,
+                    "text/csv; charset=utf-8",
+                    csv_bytes,
+                    filename="lis_estadisticas.csv",
+                )
+            else:
+                self._responder_json(200, {"ok": True, "estadisticas": stats, "dias": dias})
+            return
+
+        if ruta == "/admin/altas_pendientes":
+            ses = self._requerir_encargado()
+            if not ses:
+                return
+            self._responder_json(200, {"ok": True, "pendientes": repositorio.listar_altas_pendientes()})
+            return
+
+        if ruta.startswith("/admin/altas_pendientes/") and ruta.endswith("/foto"):
+            ses = self._requerir_encargado()
+            if not ses:
+                return
+            partes = [p for p in ruta.split("/") if p]
+            if len(partes) == 4:
+                pid_foto = partes[2]
+                ruta_jpg = repositorio.ruta_foto_pendiente(pid_foto)
+                if ruta_jpg and ruta_jpg.exists():
+                    self._responder_bytes(200, "image/jpeg", ruta_jpg.read_bytes())
+                    return
+            self.send_response(404)
+            self.end_headers()
+            return
+
         if ruta == "/telemetria/shadow":
+            if repositorio.hay_encargados():
+                ses = self._requerir_encargado()
+                if not ses:
+                    return
             limite = int(qs.get("limite", ["50"])[0])
             self._responder_json(
                 200,
@@ -357,6 +704,8 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             return
 
         if ruta == "/frame.jpg":
+            if not self._requerir_local("El flujo de cámara solo está disponible en la computadora principal."):
+                return
             jpg = obtener_frame_jpeg()
             if jpg is None and RUTA_FRAME.exists():
                 try:
@@ -376,6 +725,8 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             return
 
         if ruta == "/video_feed":
+            if not self._requerir_local("El flujo de cámara solo está disponible en la computadora principal."):
+                return
             self.send_response(200)
             self.send_header("Age", "0")
             self.send_header("Cache-Control", "no-cache, private")
@@ -407,6 +758,8 @@ class ManejadorPortero(BaseHTTPRequestHandler):
         ruta = parsed.path
 
         if ruta == "/camara/frame_upload":
+            if not self._requerir_local("Solo la computadora principal puede recibir cuadros de cámara."):
+                return
             largo = int(self.headers.get("Content-Length", "0"))
             if largo > 0:
                 datos_jpeg = self.rfile.read(largo)
@@ -426,6 +779,8 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             return
 
         if ruta == "/camara/configurar":
+            if not self._requerir_local("La configuración de cámara solo está disponible en la computadora principal."):
+                return
             orden_actual = repositorio.leer_estado_runtime(
                 "orden_camara", {"fuente": "0", "capa_kinect": "puntos"}
             )
@@ -453,6 +808,8 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             return
 
         if ruta == "/reconocimiento/resolucion":
+            if not self._requerir_local("La escala tensor solo se configura desde la computadora principal."):
+                return
             resolucion = int(datos.get("resolucion", 160))
             if resolucion not in (112, 128, 160, 224):
                 self._responder_json(400, {"ok": False, "error": "Resolución no soportada. Use 112, 128, 160 o 224."})
@@ -467,6 +824,13 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             return
 
         if ruta == "/events":
+            if not self._es_cliente_local():
+                tok_cfg = str(leer_config_portero().get("token_dispositivo", "")).strip()
+                tok_req = str(self.headers.get("X-Device-Token", "")).strip()
+                if not (tok_cfg and tok_req == tok_cfg):
+                    ses = self._requerir_encargado()
+                    if not ses:
+                        return
             lista = datos if isinstance(datos, list) else datos.get("events", [datos])
             eventos_actuales = asegurar_jsonl_sincronizado()
             ids_existentes = {e["id"] for e in eventos_actuales}
@@ -506,7 +870,265 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             self._responder_json(200, {"aceptados": aceptados, "duplicados": duplicados})
             return
 
+        if ruta == "/auth/bootstrap":
+            if repositorio.hay_encargados():
+                self._responder_json(403, {"ok": False, "error": "Ya existe al menos un Encargado registrado."})
+                return
+            pin_admin_cfg = str(leer_config_portero().get("pin_admin", "1234"))
+            pin_admin_req = str(datos.get("pin_admin", "")).strip()
+            if pin_admin_req != pin_admin_cfg:
+                self._responder_json(401, {"ok": False, "error": "Clave de bootstrap (pin_admin) incorrecta."})
+                return
+            nombre = str(datos.get("nombre", "")).strip()
+            legajo = str(datos.get("legajo", "")).strip()
+            pin = str(datos.get("pin", "")).strip()
+            proyecto = str(datos.get("proyecto", "LIS")).strip() or "LIS"
+            if not nombre or not legajo:
+                self._responder_json(400, {"ok": False, "error": "Completá nombre y legajo."})
+                return
+            ok_fmt, err_fmt = validar_formato_pin(pin)
+            if not ok_fmt:
+                self._responder_json(400, {"ok": False, "error": err_fmt})
+                return
+            try:
+                perfil = repositorio.crear_o_actualizar_persona(
+                    nombre=nombre,
+                    rol="Encargado",
+                    proyecto=proyecto,
+                    pin=pin,
+                    consentimiento=True,
+                    legajo=legajo,
+                    pin_pendiente=False,
+                    estado_alta="aprobada",
+                )
+            except ValueError as exc:
+                self._responder_json(400, {"ok": False, "error": str(exc)})
+                return
+            token, ses = gestor_sesiones.crear_sesion(perfil)
+            self._responder_json(
+                200,
+                {"ok": True, "usuario": ses, "perfil": perfil},
+                cookies=[gestor_sesiones.cabecera_set_cookie(token)],
+            )
+            return
+
+        if ruta == "/auth/check_legajo":
+            legajo = str(datos.get("legajo", "")).strip()
+            clave_rl = f"{self._ip_cliente()}:check"
+            bloq, esp = gestor_sesiones.rate_limiter.esta_bloqueado(clave_rl)
+            if bloq:
+                self._responder_json(429, {"ok": False, "error": f"Demasiados intentos. Esperá {esp} s."})
+                return
+            perfil = repositorio.obtener_persona_por_legajo(legajo)
+            if not perfil:
+                gestor_sesiones.rate_limiter.registrar_fallo(clave_rl)
+                self._responder_json(
+                    200,
+                    {"ok": True, "existe": False, "pin_pendiente": False, "requiere_codigo_reset": False},
+                )
+                return
+            gestor_sesiones.rate_limiter.limpiar(clave_rl)
+            self._responder_json(
+                200,
+                {
+                    "ok": True,
+                    "existe": True,
+                    "nombre": perfil["nombre"],
+                    "pin_pendiente": bool(perfil.get("pin_pendiente")),
+                    "requiere_codigo_reset": bool(perfil.get("tiene_codigo_reset")),
+                },
+            )
+            return
+
+        if ruta == "/auth/login":
+            legajo = str(datos.get("legajo", "")).strip()
+            pin = str(datos.get("pin", "")).strip()
+            clave_rl = f"{self._ip_cliente()}:login:{legajo}"
+            bloq, esp = gestor_sesiones.rate_limiter.esta_bloqueado(clave_rl)
+            if bloq:
+                self._responder_json(429, {"ok": False, "error": f"Demasiados intentos fallidos. Esperá {esp} s."})
+                return
+            perfil_raw = repositorio.obtener_persona_por_legajo(legajo)
+            if not perfil_raw:
+                gestor_sesiones.rate_limiter.registrar_fallo(clave_rl)
+                self._responder_json(401, {"ok": False, "error": "Legajo o PIN incorrecto."})
+                return
+            if perfil_raw.get("pin_pendiente"):
+                self._responder_json(
+                    409,
+                    {
+                        "ok": False,
+                        "pin_pendiente": True,
+                        "requiere_codigo_reset": bool(perfil_raw.get("tiene_codigo_reset")),
+                        "error": "Tu cuenta requiere configurar un PIN nuevo antes de ingresar.",
+                    },
+                )
+                return
+            perfil = repositorio.verificar_pin(legajo, pin)
+            if not perfil:
+                gestor_sesiones.rate_limiter.registrar_fallo(clave_rl)
+                self._responder_json(401, {"ok": False, "error": "Legajo o PIN incorrecto."})
+                return
+            gestor_sesiones.rate_limiter.limpiar(clave_rl)
+            token, ses = gestor_sesiones.crear_sesion(perfil)
+            self._responder_json(
+                200,
+                {"ok": True, "usuario": ses, "perfil": perfil},
+                cookies=[gestor_sesiones.cabecera_set_cookie(token)],
+            )
+            return
+
+        if ruta == "/auth/definir_pin":
+            legajo = str(datos.get("legajo", "")).strip()
+            nuevo_pin = str(datos.get("nuevo_pin", "")).strip()
+            codigo_reset = str(datos.get("codigo_reset", "")).strip() or None
+            clave_rl = f"{self._ip_cliente()}:definir:{legajo}"
+            bloq, esp = gestor_sesiones.rate_limiter.esta_bloqueado(clave_rl)
+            if bloq:
+                self._responder_json(429, {"ok": False, "error": f"Demasiados intentos. Esperá {esp} s."})
+                return
+            perfil, err = repositorio.validar_codigo_reset(legajo, codigo_reset)
+            if not perfil:
+                gestor_sesiones.rate_limiter.registrar_fallo(clave_rl)
+                self._responder_json(401, {"ok": False, "error": err or "No habilitado para definir PIN."})
+                return
+            ok_pin, msg_pin = repositorio.establecer_pin(perfil["id"], nuevo_pin)
+            if not ok_pin:
+                self._responder_json(400, {"ok": False, "error": msg_pin})
+                return
+            gestor_sesiones.rate_limiter.limpiar(clave_rl)
+            perfil_actualizado = repositorio.obtener_persona(perfil["id"]) or perfil
+            token, ses = gestor_sesiones.crear_sesion(perfil_actualizado)
+            self._responder_json(
+                200,
+                {"ok": True, "usuario": ses, "perfil": perfil_actualizado, "mensaje": msg_pin},
+                cookies=[gestor_sesiones.cabecera_set_cookie(token)],
+            )
+            return
+
+        if ruta == "/auth/cambiar_pin":
+            ses = self._requerir_sesion()
+            if not ses:
+                return
+            pin_actual = str(datos.get("pin_actual", "")).strip()
+            nuevo_pin = str(datos.get("nuevo_pin", "")).strip()
+            if not repositorio.verificar_pin(ses["persona_id"], pin_actual):
+                self._responder_json(401, {"ok": False, "error": "El PIN actual es incorrecto."})
+                return
+            ok_pin, msg_pin = repositorio.establecer_pin(ses["persona_id"], nuevo_pin)
+            self._responder_json(200 if ok_pin else 400, {"ok": ok_pin, "mensaje": msg_pin, "error": None if ok_pin else msg_pin})
+            return
+
+        if ruta == "/auth/logout":
+            gestor_sesiones.revocar_por_cookie(self.headers.get("Cookie"))
+            self._responder_json(
+                200,
+                {"ok": True},
+                cookies=[gestor_sesiones.cabecera_clear_cookie()],
+            )
+            return
+
+        if ruta == "/admin/reset_pin":
+            ses = self._requerir_encargado()
+            if not ses:
+                return
+            objetivo = str(datos.get("persona_id") or datos.get("nombre") or datos.get("legajo") or "").strip()
+            try:
+                codigo = repositorio.generar_codigo_reset_pin(objetivo, minutos=15)
+            except ValueError as exc:
+                self._responder_json(404, {"ok": False, "error": str(exc)})
+                return
+            perfil_obj = repositorio.obtener_persona(objetivo)
+            if perfil_obj:
+                gestor_sesiones.revocar_por_persona(perfil_obj["id"])
+            self._responder_json(
+                200,
+                {"ok": True, "codigo_temporal": codigo, "expira_minutos": 15},
+            )
+            return
+
+        if ruta == "/admin/rol":
+            ses = self._requerir_encargado()
+            if not ses:
+                return
+            objetivo = str(datos.get("persona_id") or datos.get("nombre") or "").strip()
+            nuevo_rol = str(datos.get("rol", "Integrante")).strip()
+            perfil_act = repositorio.actualizar_rol_persona(objetivo, nuevo_rol)
+            if not perfil_act:
+                self._responder_json(404, {"ok": False, "error": "Perfil no encontrado."})
+                return
+            self._responder_json(200, {"ok": True, "perfil": perfil_act})
+            return
+
+        if ruta == "/admin/altas_pendientes/aprobar":
+            ses = self._requerir_encargado()
+            if not ses:
+                return
+            objetivo = str(datos.get("persona_id") or datos.get("nombre") or "").strip()
+            ok = repositorio.aprobar_alta_pendiente(objetivo)
+            self._responder_json(200 if ok else 404, {"ok": ok})
+            return
+
+        if ruta == "/admin/altas_pendientes/cancelar":
+            ses = self._requerir_encargado()
+            if not ses:
+                return
+            objetivo = str(datos.get("persona_id") or datos.get("nombre") or "").strip()
+            perfil_obj = repositorio.obtener_persona(objetivo)
+            ok = repositorio.cancelar_alta_pendiente(objetivo)
+            if ok and perfil_obj:
+                gestor_sesiones.revocar_por_persona(perfil_obj["id"])
+            asegurar_jsonl_sincronizado()
+            self._responder_json(200 if ok else 404, {"ok": ok})
+            return
+
+        if ruta == "/visitas/entrada":
+            if not self._requerir_local("El ingreso de invitados solo se registra desde la computadora de puerta."):
+                return
+            nombre = str(datos.get("nombre", "")).strip()
+            motivo = str(datos.get("motivo", "Estudiar")).strip() or "Estudiar"
+            responsable = str(datos.get("responsable", "")).strip()
+            if not nombre:
+                self._responder_json(400, {"ok": False, "error": "Ingresá el nombre o legajo de la visita."})
+                return
+            visita_id = f"guest_{normalizar_slug(nombre)}_{uuid.uuid4().hex[:6]}"
+            ev = crear_evento(
+                tipo="visita_entrada",
+                origen="tablet-puerta",
+                metodo="guest",
+                persona_id=visita_id,
+                meta={"nombre": nombre, "motivo": motivo, "responsable": responsable, "visita_id": visita_id},
+            )
+            repositorio.registrar_evento(ev)
+            asegurar_jsonl_sincronizado()
+            self._responder_json(200, {"ok": True, "visita": ev})
+            return
+
+        if ruta == "/visitas/salida":
+            if not self._es_cliente_local():
+                ses = self._requerir_encargado()
+                if not ses:
+                    return
+            visita_id = str(datos.get("visita_id", "")).strip()
+            nombre = str(datos.get("nombre", "")).strip()
+            if not visita_id:
+                self._responder_json(400, {"ok": False, "error": "Falta visita_id para marcar salida."})
+                return
+            ev = crear_evento(
+                tipo="visita_salida",
+                origen="tablet-puerta",
+                metodo="guest",
+                persona_id=visita_id,
+                meta={"nombre": nombre or visita_id, "visita_id": visita_id},
+            )
+            repositorio.registrar_evento(ev)
+            asegurar_jsonl_sincronizado()
+            self._responder_json(200, {"ok": True, "visita": ev})
+            return
+
         if ruta == "/auth/pin":
+            if not self._requerir_local("El fichado por PIN solo está permitido desde la computadora de puerta."):
+                return
             usuario = str(datos.get("persona_id", "")).strip()
             pin = str(datos.get("pin", "")).strip()
             tipo_accion = datos.get("tipo", "entrada")
@@ -547,13 +1169,21 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             self._responder_json(200, {"ok": True, "evento": ev, "perfil": perfil})
             return
 
-        if ruta == "/perfiles":
+        if ruta in ("/perfiles", "/perfiles/alta_guiada"):
+            if ruta == "/perfiles/alta_guiada":
+                if not self._requerir_local("El alta biométrica guiada solo está disponible en la computadora de puerta."):
+                    return
+            elif not self._es_cliente_local():
+                ses_chk = self._requerir_encargado()
+                if not ses_chk:
+                    return
             nombre = str(datos.get("nombre", "")).strip()
-            rol = str(datos.get("rol", "Integrante")).strip()
-            proyecto = str(datos.get("proyecto", "LIS")).strip()
-            pin = str(datos.get("pin", "1111")).strip()
+            legajo = str(datos.get("legajo", "")).strip() or None
+            proyecto = str(datos.get("proyecto", "LIS")).strip() or "LIS"
+            pin_pendiente = bool(datos.get("pin_pendiente", False))
+            pin_bruto = datos.get("pin")
+            pin = None if pin_pendiente else (str(pin_bruto).strip() if pin_bruto is not None else "1111")
             consentimiento = bool(datos.get("consentimiento", True))
-            enrolar_ahora = bool(datos.get("enrolar_en_camara", False))
 
             if not consentimiento:
                 self._responder_json(
@@ -561,17 +1191,78 @@ class ManejadorPortero(BaseHTTPRequestHandler):
                     {"ok": False, "error": "El consentimiento informado es obligatorio (Sección 13)."},
                 )
                 return
+            if not nombre:
+                self._responder_json(400, {"ok": False, "error": "Falta indicar el nombre del perfil."})
+                return
+            if not pin_pendiente and pin is not None and pin_bruto is not None:
+                ok_fmt, err_fmt = validar_formato_pin(pin)
+                if not ok_fmt:
+                    self._responder_json(400, {"ok": False, "error": err_fmt})
+                    return
 
-            perfil = repositorio.crear_o_actualizar_persona(
-                nombre=nombre, rol=rol, proyecto=proyecto, pin=pin, consentimiento=consentimiento
+            ses = self._sesion_actual(refrescar=True)
+            hay_enc = repositorio.hay_encargados()
+            es_encargado_o_sin_enc = bool((ses and ses.get("es_encargado")) or not hay_enc)
+            existente = repositorio.obtener_persona(nombre) or (
+                repositorio.obtener_persona_por_legajo(legajo) if legajo else None
             )
-            orden = None
-            if enrolar_ahora:
-                orden = repositorio.solicitar_enrolamiento_camara(nombre=perfil["nombre"], muestras=5)
+            if hay_enc and existente is not None:
+                es_dueno = bool(ses and ses.get("persona_id") == existente["id"])
+                if not (es_encargado_o_sin_enc or es_dueno):
+                    self._responder_json(
+                        403,
+                        {"ok": False, "error": "Ese perfil ya existe. Iniciá sesión para actualizarlo o pedí a un Encargado."},
+                    )
+                    return
+
+            rol = str(datos.get("rol", "Integrante")).strip() if es_encargado_o_sin_enc else (
+                existente["rol"] if existente else "Integrante"
+            )
+            estado_alta = "aprobada" if es_encargado_o_sin_enc else (
+                existente.get("estado_alta", "pendiente") if existente else "pendiente"
+            )
+
+            try:
+                perfil = repositorio.crear_o_actualizar_persona(
+                    nombre=nombre,
+                    rol=rol,
+                    proyecto=proyecto,
+                    pin=pin,
+                    consentimiento=consentimiento,
+                    legajo=legajo,
+                    pin_pendiente=pin_pendiente,
+                    estado_alta=estado_alta,
+                )
+            except ValueError as exc:
+                self._responder_json(400, {"ok": False, "error": str(exc)})
+                return
+
+            if ruta == "/perfiles":
+                enrolar_ahora = bool(datos.get("enrolar_en_camara", False))
+                orden = (
+                    repositorio.solicitar_enrolamiento_camara(nombre=perfil["nombre"], muestras=5)
+                    if enrolar_ahora
+                    else None
+                )
+                self._responder_json(200, {"ok": True, "perfil": perfil, "orden_enrolamiento": orden})
+                return
+
+            poses = int(datos.get("poses", 5))
+            modo = str(datos.get("modo", "normal")).strip()
+            orden = repositorio.solicitar_enrolamiento_camara(
+                nombre=perfil["nombre"],
+                guiado=True,
+                poses=poses,
+                modo=modo,
+            )
+            fichador.cambiar_rgb(245, 158, 11)
+            fichador.mostrar_mensaje("ALTA GUIADA", perfil["nombre"][:16])
             self._responder_json(200, {"ok": True, "perfil": perfil, "orden_enrolamiento": orden})
             return
 
         if ruta == "/pruebas/configurar":
+            if not self._requerir_local():
+                return
             cfg_actual = repositorio.leer_estado_runtime("pruebas_config", {})
             activo = bool(datos.get("activo", cfg_actual.get("activo", False)))
             sujeto = str(datos.get("sujeto", cfg_actual.get("sujeto", ""))).strip()
@@ -598,48 +1289,31 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             self._responder_json(200, {"ok": True, "config": nueva_cfg})
             return
 
-        if ruta == "/perfiles/alta_guiada":
-            nombre = str(datos.get("nombre", "")).strip()
-            rol = str(datos.get("rol", "Integrante")).strip()
-            proyecto = str(datos.get("proyecto", "LIS")).strip()
-            pin = str(datos.get("pin", "1111")).strip()
-            consentimiento = bool(datos.get("consentimiento", True))
-            poses = int(datos.get("poses", 5))
-            modo = str(datos.get("modo", "normal")).strip()
-
-            if not consentimiento:
-                self._responder_json(
-                    400,
-                    {"ok": False, "error": "El consentimiento informado es obligatorio (Sección 13)."},
-                )
-                return
-
-            if not nombre:
-                self._responder_json(400, {"ok": False, "error": "Falta indicar el nombre del perfil."})
-                return
-
-            perfil = repositorio.crear_o_actualizar_persona(
-                nombre=nombre, rol=rol, proyecto=proyecto, pin=pin, consentimiento=consentimiento
-            )
-            orden = repositorio.solicitar_enrolamiento_camara(
-                nombre=perfil["nombre"],
-                guiado=True,
-                poses=poses,
-                modo=modo,
-            )
-            fichador.cambiar_rgb(245, 158, 11)
-            fichador.mostrar_mensaje("ALTA GUIADA", perfil["nombre"][:16])
-            self._responder_json(200, {"ok": True, "perfil": perfil, "orden_enrolamiento": orden})
-            return
-
         if ruta == "/perfiles/enrolar":
+            if not self._requerir_local("El re-enrolamiento biométrico requiere estar en la computadora de puerta."):
+                return
             nombre = str(datos.get("nombre", "")).strip()
             if not nombre:
                 self._responder_json(400, {"ok": False, "error": "Falta indicar el nombre del perfil."})
                 return
             perfil = repositorio.obtener_persona(nombre)
+            ses = self._sesion_actual(refrescar=True)
+            hay_enc = repositorio.hay_encargados()
+            es_enc = bool(ses and ses.get("es_encargado"))
+            if hay_enc and perfil is not None:
+                es_dueno = bool(ses and ses.get("persona_id") == perfil["id"])
+                if not (es_enc or es_dueno):
+                    self._responder_json(
+                        403,
+                        {"ok": False, "error": "No tenés permiso para re-enrolar otro perfil."},
+                    )
+                    return
             if not perfil:
-                perfil = repositorio.crear_o_actualizar_persona(nombre=nombre)
+                perfil = repositorio.crear_o_actualizar_persona(
+                    nombre=nombre,
+                    rol="Integrante",
+                    estado_alta="aprobada" if (es_enc or not hay_enc) else "pendiente",
+                )
             guiado = bool(datos.get("guiado", False))
             poses = int(datos.get("poses", 5))
             modo = str(datos.get("modo", "normal"))
@@ -656,18 +1330,28 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             return
 
         if ruta == "/perfiles/eliminar":
+            if repositorio.hay_encargados():
+                ses = self._requerir_encargado()
+                if not ses:
+                    return
             nombre = str(datos.get("nombre", "")).strip()
             ok = repositorio.eliminar_persona(nombre)
             self._responder_json(200, {"ok": ok})
             return
 
         if ruta == "/perfiles/revertir_anclas":
+            if repositorio.hay_encargados():
+                ses = self._requerir_encargado()
+                if not ses:
+                    return
             objetivo = str(datos.get("persona_id") or datos.get("nombre") or "").strip() or None
             eliminados = repositorio.revertir_a_anclas(nombre_o_id=objetivo)
             self._responder_json(200, {"ok": True, "slots_eliminados": eliminados})
             return
 
         if ruta in ("/perfiles/cancelar_enrolamiento", "/perfiles/cancelar"):
+            if not self._requerir_local():
+                return
             repositorio.guardar_estado_runtime(
                 "orden_enrolamiento",
                 {
@@ -683,6 +1367,8 @@ class ManejadorPortero(BaseHTTPRequestHandler):
             return
 
         if ruta == "/hardware/touch":
+            if not self._requerir_local("El botón ACTIVAR solo opera en la computadora de puerta."):
+                return
             repositorio.guardar_estado_runtime("touch_wake", {"activo": True, "t": ahora_iso()})
             self._responder_json(200, {"ok": True})
             return
@@ -690,10 +1376,14 @@ class ManejadorPortero(BaseHTTPRequestHandler):
         self._responder_json(404, {"error": f"Endpoint POST desconocido: {ruta}"})
 
 
-def iniciar_servidor(puerto: int = 8080) -> ThreadingHTTPServer:
+def iniciar_servidor(puerto: int = 8080, host: str | None = None) -> ThreadingHTTPServer:
+    asegurar_encargado_inicial()
     asegurar_jsonl_sincronizado()
-    servidor = ThreadingHTTPServer(("0.0.0.0", puerto), ManejadorPortero)
-    logging.info("Portero HTTP y Tablero escuchando en http://0.0.0.0:%d/tablero", puerto)
+    cfg = leer_config_portero()
+    host_real = host or str(cfg.get("host_portero", "127.0.0.1"))
+    servidor = ThreadingHTTPServer((host_real, puerto), ManejadorPortero)
+    _iniciar_hilo_mantenimiento(cfg.get("intervalo_mantenimiento_segundos", 300))
+    logging.info("Portero HTTP y Tablero escuchando en http://%s:%d/tablero", host_real, puerto)
     return servidor
 
 

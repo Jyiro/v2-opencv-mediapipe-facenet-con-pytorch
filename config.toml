@@ -43,5 +43,14 @@ resolucion_recorte = 112        # Entrada nativa 112x112 para EdgeFace-S ONNX
 sostener_pose_segundos = 0.5    # Tiempo que hay que sostener cada pose en el alta guiada
 pin_admin = "1234"
 token_dispositivo = "lis-local-token-2026"
+host_portero = "127.0.0.1"
 puerto_portero = 8080
+intervalo_mantenimiento_segundos = 300
 proyecto = "LIS"
+
+[encargado_inicial]
+nombre = "Jonás Israel Ceballos Urciuolo"
+legajo = "402334"
+rol = "Encargado"
+proyecto = "LIS"
+pin_hash = "scrypt$acda071ee01b9de8b38e75d5d202aa2f$7935401241eb9d302255f7a75a17a9ae65e5dd282d56050a504f341e77a2a332"

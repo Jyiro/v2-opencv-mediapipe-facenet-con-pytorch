@@ -12,7 +12,7 @@ if str(_dir_mediapipe) not in mediapipe.__path__:
     mediapipe.__path__.append(str(_dir_mediapipe))
 
 from mediapipe.detector_de_caras import PipelineReconocimientoLIS
-from portero.servidor_portero import iniciar_servidor
+from portero.servidor_portero import iniciar_servidor, leer_config_portero
 
 
 def obtener_ip_local() -> str:
@@ -27,25 +27,33 @@ def obtener_ip_local() -> str:
 
 
 def main() -> None:
+    cfg = leer_config_portero()
+    host_defecto = str(cfg.get("host_portero", "127.0.0.1"))
+    puerto_defecto = int(cfg.get("puerto_portero", 8080))
+
     parser = argparse.ArgumentParser(description="Lanzador Integrado LIS (Cámara + Portero + Tablero)")
     parser.add_argument("--camara", default=None, help="Índice (0, 1) o URL de DroidCam (http://IP:4747/video)")
-    parser.add_argument("--puerto", type=int, default=8080, help="Puerto HTTP del Portero y Tablero")
+    parser.add_argument("--host", default=host_defecto, help="Interfaz de escucha HTTP (127.0.0.1 solo esta PC, 0.0.0.0 red local)")
+    parser.add_argument("--puerto", type=int, default=puerto_defecto, help="Puerto HTTP del Portero y Tablero")
     parser.add_argument("--sin-ventana", action="store_true", help="Oculta cv.imshow y transmite solo al navegador web")
     args = parser.parse_args()
 
-    servidor_http = iniciar_servidor(puerto=args.puerto)
+    servidor_http = iniciar_servidor(puerto=args.puerto, host=args.host)
     hilo_http = threading.Thread(target=servidor_http.serve_forever, daemon=True)
     hilo_http.start()
 
     ip_red = obtener_ip_local()
     print("\n" + "=" * 72)
     print(" PLATAFORMA LIS INICIADA CORRECTAMENTE")
-    print(f" -> Tablero en esta PC:           http://localhost:{args.puerto}/tablero")
-    print(f" -> Abrir desde Celular / Tablet: http://{ip_red}:{args.puerto}/tablero")
+    print(f" -> Tablero en esta PC:           http://127.0.0.1:{args.puerto}/tablero")
+    if args.host == "0.0.0.0":
+        print(f" -> Abrir desde Celular / Tablet: http://{ip_red}:{args.puerto}/tablero")
+    else:
+        print(f" -> Modo privado local activo (host={args.host}; red externa bloqueada)")
     print("=" * 72 + "\n")
 
     try:
-        webbrowser.open(f"http://localhost:{args.puerto}/tablero")
+        webbrowser.open(f"http://127.0.0.1:{args.puerto}/tablero")
     except Exception:
         pass
 

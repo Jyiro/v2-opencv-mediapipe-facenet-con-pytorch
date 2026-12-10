@@ -3,6 +3,7 @@ import contextlib
 import csv
 import json
 import logging
+import os
 import sqlite3
 import unicodedata
 import uuid
@@ -11,8 +12,15 @@ from pathlib import Path
 from typing import Any, Iterator
 import numpy as np
 
+from nucleo.auth import (
+    es_rol_encargado,
+    generar_codigo_temporal,
+    hash_pin,
+    validar_formato_pin,
+    verificar_pin_hash,
+)
 from nucleo.comparacion import IndiceEmbeddingsRAM, normalizar_vector
-from nucleo.eventos import ahora_iso, derivar_estado
+from nucleo.eventos import ahora_iso, crear_evento, derivar_estado
 
 try:
     import sqlite_vec as _SQLITE_VEC_MODULO  # type: ignore[import-not-found]
@@ -70,7 +78,7 @@ class RepositorioLIS:
         conn = sqlite3.connect(str(self.ruta_db), timeout=10.0)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys=ON;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA synchronous=FULL;")
         if _SQLITE_VEC_MODULO is not None and hasattr(conn, "enable_load_extension"):
             try:
                 conn.enable_load_extension(True)
@@ -187,18 +195,42 @@ class RepositorioLIS:
             except Exception:
                 pass
 
-            # Migración automática si la tabla personas no tenía pin o consentimiento
+            # Migración automática si la tabla personas no tenía campos de auth, legajo o altas pendientes
             try:
                 filas_cols_p = conn.execute("PRAGMA table_info(personas);").fetchall()
-                nombres_p = [f["name"] for f in filas_cols_p]
-                if nombres_p and "pin" not in nombres_p:
-                    conn.execute("ALTER TABLE personas ADD COLUMN pin TEXT NOT NULL DEFAULT '0000';")
-                if nombres_p and "consentimiento" not in nombres_p:
-                    conn.execute("ALTER TABLE personas ADD COLUMN consentimiento INTEGER NOT NULL DEFAULT 1;")
-                if nombres_p and "proyecto" not in nombres_p:
-                    conn.execute("ALTER TABLE personas ADD COLUMN proyecto TEXT NOT NULL DEFAULT 'LIS';")
+                nombres_p = {f["name"] for f in filas_cols_p}
+                columnas_personas = (
+                    ("pin", "TEXT NOT NULL DEFAULT '***'"),
+                    ("consentimiento", "INTEGER NOT NULL DEFAULT 1"),
+                    ("proyecto", "TEXT NOT NULL DEFAULT 'LIS'"),
+                    ("legajo", "TEXT"),
+                    ("pin_hash", "TEXT NOT NULL DEFAULT ''"),
+                    ("pin_pendiente", "INTEGER NOT NULL DEFAULT 0"),
+                    ("reset_codigo_hash", "TEXT"),
+                    ("reset_expira_en", "TEXT"),
+                    ("estado_alta", "TEXT NOT NULL DEFAULT 'aprobada'"),
+                    ("foto_pendiente", "TEXT"),
+                    ("foto_expira_en", "TEXT"),
+                )
+                if nombres_p:
+                    for col, definicion in columnas_personas:
+                        if col not in nombres_p:
+                            conn.execute(f"ALTER TABLE personas ADD COLUMN {col} {definicion};")
+                    conn.execute(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS idx_personas_legajo_unico "
+                        "ON personas(legajo) WHERE legajo IS NOT NULL AND legajo != '' AND activo = 1;"
+                    )
+                    filas_legacy = conn.execute(
+                        "SELECT id, pin, pin_hash, pin_pendiente FROM personas "
+                        "WHERE COALESCE(pin_hash, '') = '' AND COALESCE(pin, '') NOT IN ('', '***')"
+                    ).fetchall()
+                    for fl in filas_legacy:
+                        conn.execute(
+                            "UPDATE personas SET pin_hash = ?, pin = '***' WHERE id = ?",
+                            (hash_pin(str(fl["pin"])), fl["id"]),
+                        )
             except Exception:
-                pass
+                logging.debug("Error en migración de tabla personas", exc_info=True)
 
             # Migración idempotente de metadatos para slots discretos y TTL en embeddings
             try:
@@ -286,43 +318,170 @@ class RepositorioLIS:
         except Exception:
             logging.exception("Error al migrar caras.csv inicial")
 
+    @staticmethod
+    def _sanitizar_perfil(fila: dict[str, Any]) -> dict[str, Any]:
+        limpio = dict(fila)
+        pin_hash_val = str(limpio.pop("pin_hash", "") or "")
+        reset_hash_val = str(limpio.pop("reset_codigo_hash", "") or "")
+        limpio.pop("pin", None)
+        limpio["pin_pendiente"] = bool(limpio.get("pin_pendiente", 0))
+        limpio["tiene_pin"] = bool(pin_hash_val) and not limpio["pin_pendiente"]
+        limpio["tiene_codigo_reset"] = bool(reset_hash_val)
+        limpio["es_encargado"] = es_rol_encargado(limpio.get("rol"))
+        limpio["estado_alta"] = str(limpio.get("estado_alta") or "aprobada")
+        limpio["tiene_foto_pendiente"] = bool(limpio.get("foto_pendiente"))
+        return limpio
+
+    def hacer_checkpoint_wal(self) -> dict[str, int]:
+        """Fuerza volcado del journal WAL al archivo principal .db para resiliencia ante cortes."""
+        with self._conectar() as conn:
+            fila = conn.execute("PRAGMA wal_checkpoint(TRUNCATE);").fetchone()
+            if fila:
+                return {"busy": int(fila[0]), "log": int(fila[1]), "checkpointed": int(fila[2])}
+        return {"busy": 0, "log": 0, "checkpointed": 0}
+
+    def crear_backup_rotativo(
+        self,
+        dir_backups: Path | None = None,
+        *,
+        max_backups: int = 14,
+        intervalo_min_segundos: float = 1800.0,
+        forzar: bool = False,
+    ) -> Path | None:
+        """Crea una copia atómica con sqlite3.backup() y rota dejando los últimos max_backups."""
+        carpeta = dir_backups or (self.ruta_db.parent / "backups")
+        carpeta.mkdir(parents=True, exist_ok=True)
+        existentes = sorted(carpeta.glob("lis_maestra_*.db"))
+        ahora_ts = datetime.now(timezone.utc)
+
+        if not forzar and existentes:
+            ultimo = existentes[-1]
+            try:
+                edad = ahora_ts.timestamp() - ultimo.stat().st_mtime
+                if edad < intervalo_min_segundos:
+                    return None
+            except OSError:
+                pass
+
+        destino = carpeta / f"lis_maestra_{ahora_ts.strftime('%Y%m%d_%H%M%S')}.db"
+        try:
+            origen_conn = sqlite3.connect(str(self.ruta_db), timeout=10.0)
+            dest_conn = sqlite3.connect(str(destino), timeout=10.0)
+            try:
+                origen_conn.backup(dest_conn)
+            finally:
+                dest_conn.close()
+                origen_conn.close()
+        except Exception:
+            logging.exception("Error creando backup atómico de lis_maestra.db")
+            return None
+
+        existentes_post = sorted(carpeta.glob("lis_maestra_*.db"))
+        while len(existentes_post) > max(1, int(max_backups)):
+            viejo = existentes_post.pop(0)
+            try:
+                viejo.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return destino
+
     def crear_o_actualizar_persona(
         self,
         nombre: str,
         rol: str = "Integrante",
         proyecto: str = "LIS",
-        pin: str = "0000",
+        pin: str | None = "0000",
         consentimiento: bool = True,
+        *,
+        legajo: str | None = None,
+        pin_pendiente: bool = False,
+        estado_alta: str | None = None,
     ) -> dict[str, Any]:
         nombre_limpio = nombre.strip()
         if not nombre_limpio:
             raise ValueError("El nombre no puede estar vacío.")
         pid = self.normalizar_id(nombre_limpio)
         ahora = ahora_iso()
+        legajo_limpio = str(legajo).strip() if legajo is not None and str(legajo).strip() else None
 
         with self._conectar() as conn:
             existente = conn.execute(
-                "SELECT id FROM personas WHERE lower(nombre) = lower(?) OR id = ?",
+                "SELECT * FROM personas WHERE lower(nombre) = lower(?) OR id = ?",
                 (nombre_limpio, pid),
             ).fetchone()
 
+            if legajo_limpio:
+                pid_actual = existente["id"] if existente else pid
+                colision = conn.execute(
+                    "SELECT id, nombre FROM personas WHERE legajo = ? AND activo = 1 AND id != ?",
+                    (legajo_limpio, pid_actual),
+                ).fetchone()
+                if colision:
+                    raise ValueError(f"El legajo '{legajo_limpio}' ya está asignado a {colision['nombre']}.")
+
             if existente:
                 pid = existente["id"]
+                pin_str = str(pin).strip() if pin is not None else ""
+                if pin_pendiente:
+                    nuevo_hash = ""
+                    nuevo_pend = 1
+                elif pin is not None and pin_str and pin_str != "***":
+                    nuevo_hash = hash_pin(pin_str)
+                    nuevo_pend = 0
+                else:
+                    nuevo_hash = str(existente["pin_hash"] or "")
+                    nuevo_pend = int(existente["pin_pendiente"] or 0)
+
+                estado_final = estado_alta or str(existente["estado_alta"] or "aprobada")
+                legajo_final = legajo_limpio if legajo is not None else existente["legajo"]
                 conn.execute(
                     """
                     UPDATE personas
-                    SET nombre = ?, rol = ?, proyecto = ?, pin = ?, consentimiento = ?, activo = 1
+                    SET nombre = ?, rol = ?, proyecto = ?, pin = '***', pin_hash = ?,
+                        pin_pendiente = ?, legajo = ?, estado_alta = ?, consentimiento = ?, activo = 1
                     WHERE id = ?
                     """,
-                    (nombre_limpio, rol, proyecto, pin, int(consentimiento), pid),
+                    (
+                        nombre_limpio,
+                        rol,
+                        proyecto,
+                        nuevo_hash,
+                        nuevo_pend,
+                        legajo_final,
+                        estado_final,
+                        int(consentimiento),
+                        pid,
+                    ),
                 )
             else:
+                pin_str = str(pin).strip() if pin is not None else ""
+                if pin_pendiente or not pin_str or pin_str == "***":
+                    nuevo_hash = ""
+                    nuevo_pend = 1
+                else:
+                    nuevo_hash = hash_pin(pin_str)
+                    nuevo_pend = 0
+                estado_final = estado_alta or "aprobada"
                 conn.execute(
                     """
-                    INSERT INTO personas (id, nombre, rol, proyecto, pin, consentimiento, fecha_alta, activo)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+                    INSERT INTO personas (
+                        id, nombre, rol, proyecto, pin, pin_hash, pin_pendiente,
+                        legajo, estado_alta, consentimiento, fecha_alta, activo
+                    )
+                    VALUES (?, ?, ?, ?, '***', ?, ?, ?, ?, ?, ?, 1)
                     """,
-                    (pid, nombre_limpio, rol, proyecto, pin, int(consentimiento), ahora),
+                    (
+                        pid,
+                        nombre_limpio,
+                        rol,
+                        proyecto,
+                        nuevo_hash,
+                        nuevo_pend,
+                        legajo_limpio,
+                        estado_final,
+                        int(consentimiento),
+                        ahora,
+                    ),
                 )
         return self.obtener_persona(nombre_limpio) or {}
 
@@ -383,21 +542,57 @@ class RepositorioLIS:
                 SELECT p.*, COUNT(e.id) AS cantidad_embeddings
                 FROM personas p
                 LEFT JOIN embeddings e ON e.persona_id = p.id AND e.modelo = ?
-                WHERE (p.id = ? OR lower(p.nombre) = lower(?)) AND p.activo = 1
+                WHERE (p.id = ? OR lower(p.nombre) = lower(?) OR p.legajo = ?) AND p.activo = 1
                 GROUP BY p.id
                 """,
-                (modelo, nombre_o_id, nombre_o_id),
+                (modelo, nombre_o_id, nombre_o_id, nombre_o_id),
             ).fetchone()
-            return dict(fila) if fila else None
+            return self._sanitizar_perfil(dict(fila)) if fila else None
+
+    def obtener_persona_por_legajo(self, legajo: str, modelo: str = "edgeface_s_gamma_05") -> dict[str, Any] | None:
+        leg = str(legajo or "").strip()
+        if not leg:
+            return None
+        with self._conectar() as conn:
+            fila = conn.execute(
+                """
+                SELECT p.*, COUNT(e.id) AS cantidad_embeddings
+                FROM personas p
+                LEFT JOIN embeddings e ON e.persona_id = p.id AND e.modelo = ?
+                WHERE p.legajo = ? AND p.activo = 1
+                GROUP BY p.id
+                """,
+                (modelo, leg),
+            ).fetchone()
+            return self._sanitizar_perfil(dict(fila)) if fila else None
+
+    def hay_encargados(self) -> bool:
+        """Indica si ya existe al menos un usuario activo con rol Docente o Encargado."""
+        with self._conectar() as conn:
+            filas = conn.execute("SELECT rol FROM personas WHERE activo = 1").fetchall()
+            return any(es_rol_encargado(f["rol"]) for f in filas)
 
     def verificar_pin(self, nombre_o_id: str, pin: str) -> dict[str, Any] | None:
-        perfil = self.obtener_persona(nombre_o_id)
-        if perfil and str(perfil.get("pin", "")) == str(pin).strip():
-            return perfil
+        clave = str(nombre_o_id or "").strip()
+        if not clave:
+            return None
+        with self._conectar() as conn:
+            fila = conn.execute(
+                """
+                SELECT p.* FROM personas p
+                WHERE (p.id = ? OR lower(p.nombre) = lower(?) OR p.legajo = ?) AND p.activo = 1
+                LIMIT 1
+                """,
+                (clave, clave, clave),
+            ).fetchone()
+        if not fila or int(fila["pin_pendiente"] or 0) == 1:
+            return None
+        if verificar_pin_hash(pin, fila["pin_hash"]):
+            return self._sanitizar_perfil(dict(fila))
         return None
 
     def buscar_por_pin(self, pin: str, modelo: str = "vggface2") -> tuple[dict[str, Any] | None, str | None]:
-        """Busca un integrante activo únicamente por su PIN personal."""
+        """Busca un integrante activo únicamente por su PIN personal (verificando hash scrypt)."""
         pin_limpio = str(pin).strip()
         if not pin_limpio:
             return None, "Ingresá un código PIN."
@@ -407,22 +602,254 @@ class RepositorioLIS:
                 SELECT p.*, COUNT(e.id) AS cantidad_embeddings
                 FROM personas p
                 LEFT JOIN embeddings e ON e.persona_id = p.id AND e.modelo = ?
-                WHERE p.pin = ? AND p.activo = 1
+                WHERE p.activo = 1 AND COALESCE(p.pin_pendiente, 0) = 0 AND COALESCE(p.pin_hash, '') != ''
                 GROUP BY p.id
                 """,
-                (modelo, pin_limpio),
+                (modelo,),
             ).fetchall()
-        if not filas:
+        coincidencias = [dict(f) for f in filas if verificar_pin_hash(pin_limpio, f["pin_hash"])]
+        if not coincidencias:
             return None, "PIN incorrecto."
-        if len(filas) > 1:
+        if len(coincidencias) > 1:
             return None, "PIN compartido por varios perfiles; asigná un PIN único en Padrón."
-        return dict(filas[0]), None
+        return self._sanitizar_perfil(coincidencias[0]), None
+
+    def establecer_pin(self, persona_id_o_legajo: str, nuevo_pin: str) -> tuple[bool, str]:
+        """Valida formato 4-8 dígitos, unicidad y guarda hash scrypt irreversible."""
+        ok_fmt, err_fmt = validar_formato_pin(nuevo_pin)
+        if not ok_fmt:
+            return False, err_fmt
+        pin_limpio = str(nuevo_pin).strip()
+        clave = str(persona_id_o_legajo or "").strip()
+
+        with self._conectar() as conn:
+            fila = conn.execute(
+                """
+                SELECT id FROM personas
+                WHERE (id = ? OR lower(nombre) = lower(?) OR legajo = ?) AND activo = 1
+                """,
+                (clave, clave, clave),
+            ).fetchone()
+            if not fila:
+                return False, "Perfil no encontrado."
+            pid = fila["id"]
+
+            otros = conn.execute(
+                "SELECT id, pin_hash FROM personas WHERE activo = 1 AND id != ? AND COALESCE(pin_hash, '') != ''",
+                (pid,),
+            ).fetchall()
+            for o in otros:
+                if verificar_pin_hash(pin_limpio, o["pin_hash"]):
+                    return False, "Ese PIN ya está en uso por otro integrante. Elegí uno diferente."
+
+            conn.execute(
+                """
+                UPDATE personas
+                SET pin = '***', pin_hash = ?, pin_pendiente = 0,
+                    reset_codigo_hash = NULL, reset_expira_en = NULL
+                WHERE id = ?
+                """,
+                (hash_pin(pin_limpio), pid),
+            )
+        return True, "PIN actualizado correctamente."
+
+    def generar_codigo_reset_pin(self, persona_id: str, minutos: int = 15) -> str:
+        """Invalida el PIN previo y genera un código temporal de un solo uso válido por N minutos."""
+        codigo = generar_codigo_temporal()
+        expira = (datetime.now(timezone.utc) + timedelta(minutes=max(1, int(minutos)))).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self._conectar() as conn:
+            cur = conn.execute(
+                """
+                UPDATE personas
+                SET pin = '***', pin_hash = '', pin_pendiente = 1,
+                    reset_codigo_hash = ?, reset_expira_en = ?
+                WHERE (id = ? OR lower(nombre) = lower(?) OR legajo = ?) AND activo = 1
+                """,
+                (hash_pin(codigo), expira, persona_id, persona_id, persona_id),
+            )
+            if cur.rowcount == 0:
+                raise ValueError("Persona no encontrada para resetear PIN.")
+        return codigo
+
+    def validar_codigo_reset(self, legajo_o_id: str, codigo: str | None) -> tuple[dict[str, Any] | None, str | None]:
+        """Valida si una persona con pin_pendiente=1 está habilitada a definir nuevo PIN."""
+        clave = str(legajo_o_id or "").strip()
+        with self._conectar() as conn:
+            fila = conn.execute(
+                """
+                SELECT * FROM personas
+                WHERE (id = ? OR lower(nombre) = lower(?) OR legajo = ?) AND activo = 1
+                """,
+                (clave, clave, clave),
+            ).fetchone()
+        if not fila:
+            return None, "Legajo no encontrado."
+        if int(fila["pin_pendiente"] or 0) != 1:
+            return None, "Esta cuenta ya tiene PIN activo. Ingresá normalmente."
+
+        reset_hash = str(fila["reset_codigo_hash"] or "")
+        reset_exp = str(fila["reset_expira_en"] or "")
+        if reset_hash:
+            if not codigo or not verificar_pin_hash(str(codigo).strip(), reset_hash):
+                return None, "Código temporal de reseteo incorrecto."
+            if reset_exp and ahora_iso() > reset_exp:
+                return None, "El código temporal venció (15 min). Pedí uno nuevo a un Encargado."
+        return self._sanitizar_perfil(dict(fila)), None
+
+    def actualizar_rol_persona(self, persona_id: str, nuevo_rol: str) -> dict[str, Any] | None:
+        rol_limpio = str(nuevo_rol or "").strip()
+        if not rol_limpio:
+            return None
+        with self._conectar() as conn:
+            conn.execute(
+                "UPDATE personas SET rol = ? WHERE (id = ? OR lower(nombre) = lower(?)) AND activo = 1",
+                (rol_limpio, persona_id, persona_id),
+            )
+        return self.obtener_persona(persona_id)
+
+    def _carpeta_pendientes(self) -> Path:
+        return self.ruta_db.parent / "pendientes"
+
+    def registrar_foto_pendiente(self, persona_id: str, jpeg_bytes: bytes, dias_ttl: int = 14) -> str:
+        """Guarda una miniatura temporal de moderación que se borra al aprobar, cancelar o vencer."""
+        pid = self.normalizar_id(persona_id)
+        carpeta = self._carpeta_pendientes()
+        carpeta.mkdir(parents=True, exist_ok=True)
+        ruta = carpeta / f"{pid}.jpg"
+        ruta.write_bytes(jpeg_bytes)
+        expira = (datetime.now(timezone.utc) + timedelta(days=max(1, int(dias_ttl)))).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self._conectar() as conn:
+            conn.execute(
+                "UPDATE personas SET foto_pendiente = ?, foto_expira_en = ? WHERE id = ?",
+                (ruta.name, expira, pid),
+            )
+        return ruta.name
+
+    def ruta_foto_pendiente(self, persona_id: str) -> Path | None:
+        pid = self.normalizar_id(persona_id)
+        with self._conectar() as conn:
+            fila = conn.execute(
+                "SELECT foto_pendiente FROM personas WHERE id = ? AND activo = 1",
+                (pid,),
+            ).fetchone()
+        if not fila or not fila["foto_pendiente"]:
+            return None
+        ruta = self._carpeta_pendientes() / str(fila["foto_pendiente"])
+        return ruta if ruta.exists() else None
+
+    def _borrar_archivo_foto_pendiente(self, nombre_archivo: str | None) -> None:
+        if not nombre_archivo:
+            return
+        try:
+            (self._carpeta_pendientes() / str(nombre_archivo)).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def limpiar_fotos_pendientes_expiradas(self) -> int:
+        """Elimina físicamente miniaturas de altas pendientes cuyo TTL haya expirado."""
+        ahora = ahora_iso()
+        borradas = 0
+        with self._conectar() as conn:
+            filas = conn.execute(
+                "SELECT id, foto_pendiente FROM personas WHERE foto_pendiente IS NOT NULL AND foto_expira_en IS NOT NULL AND foto_expira_en <= ?",
+                (ahora,),
+            ).fetchall()
+            for f in filas:
+                self._borrar_archivo_foto_pendiente(f["foto_pendiente"])
+                conn.execute(
+                    "UPDATE personas SET foto_pendiente = NULL, foto_expira_en = NULL WHERE id = ?",
+                    (f["id"],),
+                )
+                borradas += 1
+        return borradas
+
+    def listar_altas_pendientes(self) -> list[dict[str, Any]]:
+        self.limpiar_fotos_pendientes_expiradas()
+        with self._conectar() as conn:
+            filas = conn.execute(
+                """
+                SELECT id, nombre, legajo, rol, proyecto, fecha_alta, estado_alta, foto_pendiente
+                FROM personas
+                WHERE activo = 1 AND estado_alta = 'pendiente'
+                ORDER BY fecha_alta DESC
+                """
+            ).fetchall()
+        res: list[dict[str, Any]] = []
+        for f in filas:
+            d = dict(f)
+            nombre_foto = d.pop("foto_pendiente", None)
+            d["tiene_foto"] = bool(nombre_foto and (self._carpeta_pendientes() / str(nombre_foto)).exists())
+            res.append(d)
+        return res
+
+    def aprobar_alta_pendiente(self, persona_id: str) -> bool:
+        """Aprueba el alta pendiente y elimina la foto temporal de disco."""
+        pid = self.normalizar_id(persona_id)
+        with self._conectar() as conn:
+            fila = conn.execute(
+                "SELECT id, foto_pendiente FROM personas WHERE (id = ? OR lower(nombre) = lower(?)) AND activo = 1",
+                (pid, persona_id),
+            ).fetchone()
+            if not fila:
+                return False
+            self._borrar_archivo_foto_pendiente(fila["foto_pendiente"])
+            conn.execute(
+                "UPDATE personas SET estado_alta = 'aprobada', foto_pendiente = NULL, foto_expira_en = NULL WHERE id = ?",
+                (fila["id"],),
+            )
+        return True
+
+    def cancelar_alta_pendiente(self, persona_id: str) -> bool:
+        """Elimina la foto temporal, anula fichajes de ese perfil y borra perfil + embeddings."""
+        pid = self.normalizar_id(persona_id)
+        with self._conectar() as conn:
+            fila = conn.execute(
+                "SELECT id, nombre, foto_pendiente FROM personas WHERE (id = ? OR lower(nombre) = lower(?)) AND activo = 1",
+                (pid, persona_id),
+            ).fetchone()
+            if not fila:
+                return False
+            id_real = fila["id"]
+            nom_real = fila["nombre"]
+            self._borrar_archivo_foto_pendiente(fila["foto_pendiente"])
+            eventos_persona = conn.execute(
+                "SELECT id FROM eventos WHERE (persona_id = ? OR lower(persona_id) = lower(?)) AND tipo IN ('entrada', 'salida')",
+                (id_real, nom_real),
+            ).fetchall()
+            for ev in eventos_persona:
+                corr = crear_evento(
+                    tipo="correccion",
+                    origen="tablet-puerta",
+                    metodo="manual",
+                    meta={"corrige_id": ev["id"], "motivo": "alta_pendiente_cancelada"},
+                )
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO eventos
+                    (id, tipo, persona_id, objeto_id, t, reloj_confiable, origen, metodo, distancia, meta)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        corr["id"],
+                        corr["tipo"],
+                        corr.get("persona_id"),
+                        corr.get("objeto_id"),
+                        corr["t"],
+                        1,
+                        corr["origen"],
+                        corr["metodo"],
+                        None,
+                        json.dumps(corr["meta"], ensure_ascii=False),
+                    ),
+                )
+        return self.eliminar_persona(id_real)
 
     def listar_personas(self, modelo: str = "vggface2") -> list[dict[str, Any]]:
         with self._conectar() as conn:
             filas = conn.execute(
                 """
-                SELECT p.id, p.nombre, p.rol, p.proyecto, p.pin, p.consentimiento,
+                SELECT p.id, p.nombre, p.legajo, p.rol, p.proyecto, p.pin_hash, p.pin_pendiente,
+                       p.estado_alta, p.foto_pendiente, p.consentimiento,
                        p.fecha_alta, COUNT(e.id) AS cantidad_embeddings
                 FROM personas p
                 LEFT JOIN embeddings e ON e.persona_id = p.id AND e.modelo = ?
@@ -432,7 +859,7 @@ class RepositorioLIS:
                 """,
                 (modelo,),
             ).fetchall()
-            return [dict(f) for f in filas]
+            return [self._sanitizar_perfil(dict(f)) for f in filas]
 
     def cargar_diccionario_embeddings(
         self,

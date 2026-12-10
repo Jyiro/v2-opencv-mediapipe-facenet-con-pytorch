@@ -194,6 +194,7 @@ class PipelineReconocimientoLIS:
         self.mejores_embs_sector: dict[str, dict[int, np.ndarray]] = {}
         self.nombre_enrolando: str | None = None
         self.ultimo_frame_captura_alta: int = 0
+        self._foto_verificacion_alta: bytes | None = None
 
         # Alta guiada por poses
         self.ruta_landmarks = MEDIAPIPE_DIR / modelos_cfg.get("landmarks_caras", "face_landmarker.task")
@@ -532,6 +533,26 @@ class PipelineReconocimientoLIS:
         for r in RESOLUCIONES_SOPORTADAS:
             self.buffers_alta_multires[r].clear()
         self.mejores_embs_sector.clear()
+        self._foto_verificacion_alta = None
+
+    def _capturar_miniatura_alta(self, recorte_bgr: np.ndarray, es_frontal: bool = False) -> None:
+        """Retiene en RAM una miniatura JPEG <= 240 px solo por si el alta queda pendiente de revisión."""
+        if recorte_bgr is None or recorte_bgr.size == 0:
+            return
+        if self._foto_verificacion_alta is not None and not es_frontal:
+            return
+        try:
+            h, w = recorte_bgr.shape[:2]
+            if w > 240:
+                escala = 240.0 / float(w)
+                mini = cv.resize(recorte_bgr, (240, max(1, int(h * escala))), interpolation=cv.INTER_AREA)
+            else:
+                mini = recorte_bgr
+            ok_jpg, buf = cv.imencode(".jpg", mini, [int(cv.IMWRITE_JPEG_QUALITY), 75])
+            if ok_jpg:
+                self._foto_verificacion_alta = buf.tobytes()
+        except Exception:
+            pass
 
     def _extraer_embs_alta(
         self,
@@ -539,8 +560,11 @@ class PipelineReconocimientoLIS:
         recorte_bgr: np.ndarray,
         pista: PistaRostro,
         landmarks: Any = None,
+        *,
+        es_frontal: bool = False,
     ) -> tuple[dict[int, np.ndarray], np.ndarray | None]:
         """Calcula los embeddings de enrolamiento (EdgeFace-S 5p+TTA o FaceNet multires)."""
+        self._capturar_miniatura_alta(recorte_bgr, es_frontal=es_frontal)
         recorte_modelo = self._preparar_recorte_para_extractor(
             frame_bgr,
             pista.bbox,
@@ -615,6 +639,7 @@ class PipelineReconocimientoLIS:
             self._recargar_galerias()
             for p in self.pistas:
                 p.frames_desde_inferencia = 999
+            self._persistir_foto_alta_pendiente(nombre_objetivo)
             return len(vectores)
 
         total_muestras = len(self.buffers_alta_multires.get(160, []))
@@ -632,7 +657,21 @@ class PipelineReconocimientoLIS:
         # Forzar re-evaluación inmediata en el próximo frame
         for p in self.pistas:
             p.frames_desde_inferencia = 999
+        self._persistir_foto_alta_pendiente(nombre_objetivo)
         return total_muestras
+
+    def _persistir_foto_alta_pendiente(self, nombre_objetivo: str) -> None:
+        """Solo guarda miniatura temporal en disco si el perfil quedó pendiente de aprobación."""
+        foto = self._foto_verificacion_alta
+        self._foto_verificacion_alta = None
+        if not foto:
+            return
+        try:
+            perfil = self.repositorio.obtener_persona(nombre_objetivo, modelo=self.modelo_activo)
+            if perfil and perfil.get("estado_alta") == "pendiente":
+                self.repositorio.registrar_foto_pendiente(perfil["id"], foto, dias_ttl=14)
+        except Exception:
+            logging.debug("No se pudo guardar foto temporal de alta pendiente", exc_info=True)
 
     def _procesar_enrolamiento_activo(
         self,
@@ -765,10 +804,11 @@ class PipelineReconocimientoLIS:
                 )
 
                 if res_libre.capturar and res_libre.sector_captura:
-                    if res_libre.sector_captura == "frente" and landmarks:
+                    es_frente = res_libre.sector_captura == "frente"
+                    if es_frente and landmarks:
                         self.estimador_pose.fijar_referencia_frontal(landmarks)
                     embs_multi, emb_ref = self._extraer_embs_alta(
-                        frame_bgr, recorte_bgr, pista_principal, landmarks
+                        frame_bgr, recorte_bgr, pista_principal, landmarks, es_frontal=es_frente
                     )
                     if emb_ref is not None and embs_multi:
                         if len(self.mejores_embs_sector) == 0 and self._abortar_alta_duplicada(
@@ -842,11 +882,12 @@ class PipelineReconocimientoLIS:
             self.fichador.mostrar_mensaje(f"P{res_guia.indice+1}/{res_guia.total} {res_guia.instruccion[:10]}", res_guia.mensaje[:16])
 
             if res_guia.capturar:
-                if res_guia.clave == "frente" and landmarks:
+                es_frente = res_guia.clave == "frente"
+                if es_frente and landmarks:
                     self.estimador_pose.fijar_referencia_frontal(landmarks)
 
                 embs_multi, emb_ref = self._extraer_embs_alta(
-                    frame_bgr, recorte_bgr, pista_principal, landmarks
+                    frame_bgr, recorte_bgr, pista_principal, landmarks, es_frontal=es_frente
                 )
 
                 if emb_ref is not None:

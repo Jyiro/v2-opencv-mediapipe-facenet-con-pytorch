@@ -15,9 +15,6 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Silkscreen:wght@400;700&display=swap" />
   <style>
     :root {
       /* Paleta Making Software / Technical Blueprint (Modo Papel Claro) */
@@ -63,11 +60,11 @@
       --dither-a: #BCBCB4;
       --dither-b: #D6D6CE;
 
-      /* Tríada Tipográfica Making Software */
-      --font-display: "Silkscreen", "IBM Plex Mono", monospace;
-      --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
-      --font-sans: "Newsreader", Georgia, serif;
-      --font-mono: "IBM Plex Mono", "Consolas", monospace;
+      /* Tríada Tipográfica Making Software (100% local offline) */
+      --font-display: "IBM Plex Mono", "DejaVu Sans Mono", "Consolas", monospace;
+      --font-serif: "Newsreader", "Liberation Serif", Georgia, "Times New Roman", serif;
+      --font-sans: "Liberation Sans", system-ui, sans-serif;
+      --font-mono: "IBM Plex Mono", "DejaVu Sans Mono", "Consolas", monospace;
       color-scheme: light;
     }
 
@@ -193,26 +190,26 @@
       min-height: 100vh;
     }
 
-    /* Cabecera estilo Manual Making Software */
+    /* Cabecera estilo Manual Making Software (compacta para evitar scroll) */
     .topbar {
       background: var(--bg);
-      padding: 16px 28px 12px;
+      padding: 8px 20px 6px;
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       justify-content: space-between;
-      gap: 20px;
+      gap: 12px;
       flex-wrap: wrap;
     }
     .brand-group {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 2px;
     }
     .brand-eyebrow {
       font-family: var(--font-mono);
-      font-size: 0.68rem;
+      font-size: 0.63rem;
       font-weight: 500;
-      letter-spacing: 0.09em;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--muted);
       display: flex;
@@ -221,23 +218,23 @@
     }
     .pixel-brand-title {
       font-family: var(--font-display);
-      font-size: 1.55rem;
-      font-weight: 400;
+      font-size: 1.25rem;
+      font-weight: 700;
       color: var(--accent);
       letter-spacing: 0.03em;
       line-height: 1.05;
       text-transform: uppercase;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       flex-wrap: wrap;
     }
     .pixel-brand-tag {
       font-family: var(--font-mono);
-      font-size: 0.68rem;
+      font-size: 0.64rem;
       font-weight: 600;
       letter-spacing: 0.08em;
-      padding: 2px 7px;
+      padding: 1px 6px;
       border: 1px solid var(--accent);
       color: var(--accent);
       background: var(--accent-soft);
@@ -247,14 +244,10 @@
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      gap: 8px;
+      gap: 4px;
     }
     .manual-subtitle {
-      font-family: var(--font-serif);
-      font-size: 0.88rem;
-      color: var(--text-secondary);
-      text-align: right;
-      line-height: 1.35;
+      display: none;
     }
     .topbar-controls {
       display: flex;
@@ -337,19 +330,19 @@
 
     /* Sub-barra de navegación con separadores perforados */
     .subbar-wrap {
-      padding: 0 28px;
+      padding: 0 20px;
     }
     .subbar {
       background: var(--surface);
       border-top: 1px solid var(--border);
       border-bottom: 1px solid var(--border);
-      padding: 0 12px;
+      padding: 0 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 10px;
       flex-wrap: wrap;
-      margin: 6px 0;
+      margin: 4px 0;
     }
     .nav-tabs {
       display: flex;
@@ -361,15 +354,15 @@
       position: relative;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 10px 14px;
+      gap: 6px;
+      padding: 7px 11px;
       border: 0;
       background: transparent;
       color: var(--text-secondary);
       font-family: var(--font-mono);
-      font-size: 0.73rem;
+      font-size: 0.69rem;
       font-weight: 500;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.04em;
       text-transform: uppercase;
       cursor: pointer;
       white-space: nowrap;
@@ -448,7 +441,7 @@
     /* Contenido principal */
     main {
       flex: 1;
-      padding: 14px 28px 32px;
+      padding: 10px 20px 14px;
       max-width: 1720px;
       width: 100%;
       margin: 0 auto;
@@ -461,40 +454,42 @@
       background: var(--accent-soft);
       border: 1.5px solid var(--accent);
       color: var(--text);
-      padding: 10px 16px;
+      padding: 8px 14px;
       display: none;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 10px;
+      flex-shrink: 0;
     }
     .enroll-banner.show { display: flex; }
 
     /* Tira de métricas (Estilo Tabla de Especificaciones CAD) */
     .metrics-strip {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       background: var(--surface);
       border: 1px solid var(--border);
       border-top: 2px solid var(--accent);
-      margin-bottom: 18px;
+      margin-bottom: 10px;
       overflow: hidden;
+      flex-shrink: 0;
     }
     .metric-cell {
-      padding: 11px 16px;
+      padding: 7px 12px;
       border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 2px;
       position: relative;
     }
     .metric-cell:last-child { border-right: 0; }
     .metric-label {
       font-family: var(--font-mono);
-      font-size: 0.65rem;
+      font-size: 0.62rem;
       font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.07em;
       color: var(--muted);
       display: flex;
       align-items: center;
@@ -503,12 +498,12 @@
     .metric-value-row {
       display: flex;
       align-items: baseline;
-      gap: 8px;
+      gap: 6px;
       flex-wrap: wrap;
     }
     .metric-value {
       font-family: var(--font-mono);
-      font-size: 1.35rem;
+      font-size: 1.15rem;
       font-weight: 600;
       color: var(--accent);
       line-height: 1.1;
@@ -517,25 +512,25 @@
     .metric-sub {
       font-family: var(--font-serif);
       font-style: italic;
-      font-size: 0.82rem;
+      font-size: 0.78rem;
       color: var(--text-secondary);
     }
     .env-inline {
       display: flex;
       align-items: baseline;
-      gap: 12px;
+      gap: 10px;
       font-family: var(--font-mono);
-      font-size: 0.92rem;
+      font-size: 0.84rem;
       font-weight: 600;
       color: var(--accent);
-      padding-top: 2px;
+      padding-top: 1px;
     }
 
     /* Grilla principal de 3 paneles */
     .grid-dashboard {
       display: grid;
       grid-template-columns: 1.2fr 1.1fr 1fr;
-      gap: 18px;
+      gap: 12px;
       align-items: start;
     }
 
@@ -548,14 +543,15 @@
       position: relative;
     }
     .panel-header {
-      padding: 10px 14px;
+      padding: 8px 12px;
       background: var(--surface-alt);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
+      flex-shrink: 0;
     }
     .panel-title-group {
       display: flex;
@@ -612,10 +608,12 @@
       color: var(--muted);
     }
 
-    /* Visor de video 4:3 con marco de plano técnico */
+    /* Visor de video 4:3 compacto con marco de plano técnico */
     .video-box {
       width: 100%;
       aspect-ratio: 4 / 3;
+      max-height: clamp(160px, 30vh, 255px);
+      margin: 0 auto;
       background: #0B1020;
       overflow: hidden;
       border: 1.5px solid var(--accent);
@@ -949,6 +947,39 @@
       color: var(--accent);
     }
 
+    /* Barra de acciones principales en FIG_001 (ACTIVAR, FICHAR PIN, + INVITADO) */
+    .kiosco-action-bar {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr 1fr;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .btn-activar {
+      min-height: 44px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      background: var(--green);
+      border: 1.5px solid var(--green);
+      color: #ffffff;
+      box-shadow: 0 3px 10px var(--green-soft);
+    }
+    .btn-activar:hover {
+      background: var(--green-ink);
+      border-color: var(--green-ink);
+    }
+    .btn-kiosco-sec {
+      min-height: 44px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      border-width: 1.5px;
+    }
+    @media (max-width: 600px) {
+      .kiosco-action-bar { grid-template-columns: 1fr 1fr; }
+      .btn-activar { grid-column: 1 / -1; }
+    }
+
     /* Bitácora de eventos */
     .events-feed {
       display: flex;
@@ -1180,6 +1211,36 @@
       background-position: 0 0, 2px 2px;
     }
 
+    @media (min-width: 1024px) {
+      .shell { height: 100vh; overflow: hidden; }
+      main { flex: 1; min-height: 0; overflow-y: auto; }
+      #vista-pared.active {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        overflow: hidden;
+      }
+      #vista-pared .grid-dashboard {
+        flex: 1;
+        min-height: 0;
+        align-items: stretch;
+      }
+      #vista-pared .panel { height: 100%; min-height: 0; }
+      #vista-pared .panel-body {
+        flex: 1;
+        min-height: 0;
+        padding: 10px;
+        gap: 8px;
+        overflow-y: auto;
+      }
+      #vista-pared .presence-list,
+      #vista-pared .events-feed {
+        flex: 1;
+        min-height: 0;
+        max-height: none;
+        overflow-y: auto;
+      }
+    }
     @media (max-width: 1220px) {
       .grid-dashboard { grid-template-columns: 1fr !important; }
       .blueprint-grid-layout { grid-template-columns: 1fr; }
@@ -1187,10 +1248,46 @@
       .metrics-strip { grid-template-columns: repeat(2, 1fr); }
       .metric-cell { border-bottom: 1px solid var(--border); }
     }
-    @media (max-width: 760px) {
-      .topbar, .subbar-wrap, main { padding-left: 14px; padding-right: 14px; }
+    @media (max-width: 900px) {
+      .shell { height: auto; overflow: visible; }
+      #vista-pared.active { display: block; height: auto; overflow: visible; }
+      .topbar { flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 12px; }
+      .topbar-right { align-items: flex-start; width: 100%; }
+      .topbar-controls { width: 100%; gap: 6px; }
+      .subbar-wrap, main { padding-left: 10px; padding-right: 10px; }
+      .aviso-cinta { width: 100%; max-width: none; margin-bottom: 6px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .btn { min-height: 36px; }
+      .pin-modal-card { max-width: calc(100vw - 24px); padding: 14px; }
+      .video-box { max-height: 280px; }
+    }
+    @media (max-width: 520px) {
       .metrics-strip { grid-template-columns: 1fr; }
       .metric-cell { border-right: 0; }
+    }
+    .pendiente-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      background: var(--surface-alt);
+      border: 1px solid var(--amber);
+      border-left: 3px solid var(--amber);
+      flex-wrap: wrap;
+    }
+    .pendiente-foto {
+      width: 54px;
+      height: 54px;
+      object-fit: cover;
+      border: 1px solid var(--border-strong);
+      background: #0B1020;
+      flex-shrink: 0;
+    }
+    .badge-red {
+      background: var(--red-soft);
+      border-color: var(--red);
+      color: var(--red-ink);
     }
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; animation: none !important; }
@@ -1259,6 +1356,57 @@
       font-size: 0.88rem;
       color: var(--muted);
     }
+    /* Variante compacta y no invasiva para Fichado Rápido por PIN */
+    #modal-pin-kiosco.pin-modal-backdrop {
+      background: rgba(8, 11, 18, 0.34);
+      backdrop-filter: none;
+      justify-content: flex-end;
+      align-items: center;
+      padding: 20px 28px;
+    }
+    #modal-pin-kiosco .pin-modal-card {
+      max-width: 280px;
+      padding: 12px;
+      gap: 8px;
+    }
+    #modal-pin-kiosco .pin-numpad-grid {
+      gap: 5px;
+    }
+    #modal-pin-kiosco .pin-key-btn {
+      min-height: 36px;
+      font-size: 1rem;
+    }
+    #modal-pin-kiosco .pin-key-btn.key-fn {
+      font-size: 0.74rem;
+    }
+    @media (max-width: 900px) {
+      #modal-pin-kiosco.pin-modal-backdrop {
+        justify-content: center;
+        padding: 14px;
+      }
+      #modal-pin-kiosco .pin-modal-card {
+        max-width: 300px;
+      }
+    }
+
+    /* Separación de vista Remota (celular / otra PC != 127.0.0.1) */
+    body[data-modo-cliente="remoto"] #panel-estacion-vision,
+    body[data-modo-cliente="remoto"] #vista-pared .metrics-strip,
+    body[data-modo-cliente="remoto"] #chip-portero-top,
+    body[data-modo-cliente="remoto"] #chip-fps-top,
+    body[data-modo-cliente="remoto"] #chip-eventos-top,
+    body[data-modo-cliente="remoto"] #btn-alta-barrido-5,
+    body[data-modo-cliente="remoto"] #btn-alta-rapida-3 {
+      display: none !important;
+    }
+    body[data-modo-cliente="remoto"]:not([data-es-encargado="true"]) .mode-selector-wrap {
+      display: none !important;
+    }
+    @media (min-width: 901px) {
+      body[data-modo-cliente="remoto"] #vista-pared .grid-dashboard {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1303,21 +1451,26 @@
             </select>
           </div>
 
-          <div class="status-chip">
+          <div id="chip-portero-top" class="status-chip">
             <span class="dot" id="dot-portero"></span>
             <span id="lbl-portero">Nodo Portero: En línea</span>
           </div>
 
-          <div class="status-chip">
+          <div id="chip-fps-top" class="status-chip">
             <span>INFERENCIA</span>
             <strong id="lbl-fps">0.0</strong>
             <span>FPS</span>
           </div>
 
-          <div class="status-chip">
+          <div id="chip-eventos-top" class="status-chip">
             <span>EVENTOS</span>
             <strong id="lbl-eventos">0</strong>
           </div>
+
+          <span id="badge-pendientes-top" class="badge badge-amber" style="display:none; cursor:pointer;" onclick="irAAltasPendientes()"></span>
+          <span id="chip-usuario-sesion" class="status-chip" style="display:none; border-color:var(--accent);"></span>
+          <button id="btn-auth-login" class="btn btn-sm" onclick="abrirModalAuth()">[ INICIAR SESIÓN ]</button>
+          <button id="btn-auth-logout" class="btn btn-outline btn-sm" style="display:none;" onclick="cerrarSesionAuth()">SALIR</button>
 
           <button id="btn-tema" class="icon-btn" onclick="alternarTema()" aria-label="Alternar esquema de color" title="Alternar modo Papel Claro / Plano Nocturno">
             <svg class="i ico-luna"><use href="#i-moon"/></svg>
@@ -1332,23 +1485,26 @@
       <div class="perforated-rule"></div>
       <div class="subbar">
         <nav class="nav-tabs" aria-label="Secciones de la consola">
-          <button class="tab-btn active" onclick="cambiarVista('pared', this)">
+          <button class="tab-btn active" data-tab="pared" onclick="cambiarVista('pared', this)">
             <span class="tab-idx">01</span>Monitor de Sala
           </button>
-          <button class="tab-btn" onclick="cambiarVista('perfiles', this)">
+          <button class="tab-btn" data-tab="perfiles" onclick="cambiarVista('perfiles', this)">
             <span class="tab-idx">02</span>Padrón y Biometría
           </button>
-          <button class="tab-btn" onclick="cambiarVista('inventario', this)">
+          <button class="tab-btn" data-tab="inventario" onclick="cambiarVista('inventario', this)">
             <span class="tab-idx">03</span>Inventario y Pizarra
           </button>
-          <button class="tab-btn" onclick="cambiarVista('puerta', this)">
+          <button class="tab-btn" data-tab="puerta" onclick="cambiarVista('puerta', this)">
             <span class="tab-idx">04</span>Terminal PIN y Sensores
           </button>
-          <button class="tab-btn" onclick="cambiarVista('estadisticas', this)">
+          <button class="tab-btn" data-tab="estadisticas" onclick="cambiarVista('estadisticas', this)">
             <span class="tab-idx">05</span>Estadísticas
           </button>
-          <button class="tab-btn" onclick="cambiarVista('acerca', this)">
+          <button class="tab-btn" data-tab="acerca" onclick="cambiarVista('acerca', this)">
             <span class="tab-idx">06</span>Acerca de
+          </button>
+          <button id="tab-mi-portal" class="tab-btn" data-tab="mi-portal" style="display:none;" onclick="cambiarVista('mi-portal', this)">
+            <span class="tab-idx">ME</span>Mi Portal
           </button>
         </nav>
 
@@ -1372,6 +1528,44 @@
         </div>
       </div>
 
+      <!-- VISTA REMOTA SIN SESIÓN (CELULARES / DISPOSITIVOS EN RED != 127.0.0.1) -->
+      <section id="vista-remoto-login" class="view">
+        <div style="max-width: 440px; margin: 24px auto; display:flex; flex-direction:column; gap:14px;">
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <span class="panel-code">PORTAL_LIS</span>
+                <span class="panel-title">Acceso Remoto · UTN FRC</span>
+              </div>
+              <span class="badge badge-blue">[ SOLO CONSULTA / GESTIÓN ]</span>
+            </div>
+            <div class="panel-body">
+              <p class="editorial-lead">
+                Ingresá con tu <strong>Legajo</strong> y <strong>PIN</strong> para ver tus horas en <strong>Mi Portal</strong> o administrar el laboratorio (Encargados y Docentes).
+              </p>
+              <p style="font-size:0.8rem; color:var(--muted);">
+                Por seguridad, el fichado de asistencia, botón ACTIVAR y alta biométrica operan únicamente desde la computadora principal en la puerta del laboratorio.
+              </p>
+              <div class="field-group">
+                <label class="field-label" for="remoto-inp-legajo">Legajo universitario</label>
+                <input id="remoto-inp-legajo" type="text" inputmode="numeric" placeholder="Ej.: 402334" onkeydown="if(event.key==='Enter')iniciarLoginDesdeRemoto()" />
+              </div>
+              <button type="button" class="btn btn-green" style="min-height:42px; font-size:0.84rem;" onclick="iniciarLoginDesdeRemoto()">Continuar con Legajo →</button>
+            </div>
+          </div>
+
+          <div id="remoto-avisos-box" class="panel" style="display:none;">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <span class="panel-code">PIZARRA</span>
+                <span class="panel-title">Avisos Vigentes del Laboratorio</span>
+              </div>
+            </div>
+            <div id="remoto-avisos-lista" class="panel-body" style="gap:8px;"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- VISTA 01: MONITOR DE SALA EN VIVO + DESGLOSE ISOMÉTRICO -->
       <section id="vista-pared" class="view active">
         <!-- Tira consolidada de telemetría -->
@@ -1393,16 +1587,7 @@
           </div>
 
           <div class="metric-cell">
-            <span class="metric-label"><span>[ 03 · TELEMETRÍA ]</span><span>GROVE</span></span>
-            <div class="env-inline">
-              <span><strong id="val-temp">22.5 °C</strong></span>
-              <span><strong id="val-luz">340 lx</strong></span>
-              <span><strong id="val-ruido">38 dB</strong></span>
-            </div>
-          </div>
-
-          <div class="metric-cell">
-            <span class="metric-label"><span>[ 04 · EVENT SOURCING ]</span><span>WAL</span></span>
+            <span class="metric-label"><span>[ 03 · EVENT SOURCING ]</span><span>WAL</span></span>
             <div class="metric-value-row">
               <strong class="metric-value" id="kpi-eventos">0</strong>
               <span class="metric-sub">registros inmutables</span>
@@ -1410,29 +1595,32 @@
           </div>
 
           <div class="metric-cell">
-            <span class="metric-label"><span>[ 05 · INFERENCIA ]</span><span>CPU</span></span>
+            <span class="metric-label"><span>[ 04 · INFERENCIA ]</span><span>CPU</span></span>
             <div class="metric-value-row">
               <strong class="metric-value" id="kpi-fps">0.0</strong>
-              <span class="metric-sub">fps · InceptionResnetV1</span>
+              <span class="metric-sub">fps · EdgeFace-S ONNX</span>
             </div>
           </div>
         </div>
 
         <div class="grid-dashboard">
           <!-- Columna 1: Estación de Visión + Periférico Serie -->
-          <div class="panel">
+          <div id="panel-estacion-vision" class="panel">
             <div class="panel-header">
               <div class="panel-title-group">
                 <span class="panel-code">FIG_001</span>
-                <span class="panel-title">Estación de Visión · MediaPipe + FaceNet</span>
-              </div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button class="btn btn-outline btn-sm" onclick="abrirModalPin()">[ FICHAR CON PIN ]</button>
-                <button class="btn btn-outline btn-sm" onclick="tocarSensorTouch()">[ SENSOR TÁCTIL ]</button>
+                <span class="panel-title">Estación de Visión · MediaPipe + EdgeFace-S</span>
               </div>
             </div>
 
             <div class="panel-body">
+              <!-- Acciones principales de puerta -->
+              <div class="kiosco-action-bar">
+                <button type="button" class="btn btn-activar" onclick="tocarSensorTouch()">● ACTIVAR</button>
+                <button type="button" class="btn btn-outline btn-kiosco-sec" onclick="abrirModalPin()">FICHAR PIN</button>
+                <button type="button" class="btn btn-outline btn-kiosco-sec" onclick="abrirModalGuest()">+ INVITADO</button>
+              </div>
+
               <!-- Selector de fuente de video -->
               <div class="cam-toolbar">
                 <div class="cam-toolbar-row">
@@ -1452,7 +1640,7 @@
                   </div>
                 </div>
 
-                <div class="cam-toolbar-row" style="border-top:1px solid var(--border); padding-top:6px;">
+                <div id="fila-tensor-hotswap" class="cam-toolbar-row" style="border-top:1px solid var(--border); padding-top:6px;">
                   <span class="cam-toolbar-label">Escala Tensor (Hot-Swap)</span>
                   <div style="display:flex; gap:8px; align-items:center;">
                     <span id="badge-res-activa" class="badge badge-blue">160×160 PX</span>
@@ -1498,7 +1686,7 @@
               </div>
 
               <div class="video-box">
-                <img id="img-camara" src="/video_feed" alt="Flujo de video del módulo de visión" />
+                <img id="img-camara" data-src="/video_feed" alt="Flujo de video del módulo de visión" />
                 <div class="video-Overlay-meta">
                   <span id="lbl-motor-overlay">[ BLAZEFACE + EDGEFACE-S 512-D · 5P+TTA ]</span>
                   <span>[ PALMA: INGRESO · PULGAR: EGRESO ]</span>
@@ -1563,6 +1751,14 @@
 
               <div class="section-divider">
                 <div class="subsection-title">
+                  <span>[ INVITADOS HOY (GUEST) ]</span>
+                  <button class="btn btn-outline btn-sm" onclick="abrirModalGuest()">+ Registrar visita</button>
+                </div>
+                <div id="lista-invitados" style="display:flex; flex-direction:column; gap:5px;"></div>
+              </div>
+
+              <div class="section-divider">
+                <div class="subsection-title">
                   <span>[ INSTRUMENTAL FUERA DE ARMARIO ]</span>
                   <button class="btn btn-outline btn-sm" onclick="cambiarVista('inventario', document.querySelectorAll('.tab-btn')[2])">Ver inventario</button>
                 </div>
@@ -1578,31 +1774,13 @@
                 <span class="panel-code">FIG_003</span>
                 <span class="panel-title">Bitácora de Eventos</span>
               </div>
-              <span class="badge badge-neutral">[ JSONL · APPEND-ONLY ]</span>
+              <span id="badge-alcance-eventos" class="badge badge-neutral">[ HOY · DÍA ACTUAL ]</span>
             </div>
 
             <div class="panel-body">
               <div id="lista-eventos" class="events-feed"></div>
             </div>
           </div>
-        </div>
-
-        <!-- Banner de derivación rápida al Manual de Arquitectura -->
-        <div style="margin-top: 14px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent); display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <span class="panel-code">FIG_CAD</span>
-            <div style="display: flex; flex-direction: column;">
-              <span style="font-family: var(--font-mono); font-size: 0.74rem; font-weight: 600; color: var(--text); letter-spacing: 0.04em;">
-                MANUAL DE ARQUITECTURA TÉCNICA &amp; DESGLOSE ISOMÉTRICO TRIDIMENSIONAL
-              </span>
-              <span style="font-family: var(--font-serif); font-size: 0.8rem; color: var(--muted); font-style: italic;">
-                Vea la descomposición en 4 capas de visión artificial y hardware embebido en la pestaña dedicada.
-              </span>
-            </div>
-          </div>
-          <button class="btn btn-outline btn-sm" onclick="cambiarVista('acerca', document.querySelectorAll('.tab-btn')[4])">
-            [ CONSULTAR MANUAL EN PESTAÑA 05 ──────► ]
-          </button>
         </div>
       </section>
 
@@ -1613,76 +1791,121 @@
             <div class="panel-header">
               <div class="panel-title-group">
                 <span class="panel-code">FIG_005</span>
-                <span class="panel-title">Registro y Actualización de Integrante</span>
+                <span class="panel-title">Registro y Alta Biométrica 3D</span>
               </div>
             </div>
             <div class="panel-body">
               <p class="editorial-lead" style="margin-bottom: 4px;">
-                Para preservar la privacidad de los integrantes del laboratorio, el sistema transforma cada captura facial en un vector matemático de 512 dimensiones y descarta el cuadro de video inmediatamente en memoria RAM.
+                Cada perfil transforma tu rostro en vectores de 512 dimensiones (EdgeFace-S). Las personas nuevas se registran y quedan activas al instante mientras un Encargado valida el alta pendiente.
               </p>
-              <div class="field-group">
-                <label class="field-label" for="inp-nombre">Nombre y Apellido</label>
-                <input id="inp-nombre" type="text" placeholder="Ej.: Ing. Juan Pérez / Jonás..." />
+              <div class="form-grid">
+                <div class="field-group">
+                  <label class="field-label" for="inp-nombre">Nombre y Apellido</label>
+                  <input id="inp-nombre" type="text" placeholder="Ej.: Sofía Pérez" />
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="inp-legajo">Legajo (para login)</label>
+                  <input id="inp-legajo" type="text" placeholder="Ej.: 89412" />
+                </div>
               </div>
               <div class="form-grid">
                 <div class="field-group">
-                  <label class="field-label" for="inp-rol">Función en el laboratorio</label>
-                  <select id="inp-rol">
-                    <option value="Integrante">Integrante / Becario</option>
-                    <option value="Investigador">Docente Investigador</option>
-                    <option value="Administrador">Coordinador / Admin</option>
-                  </select>
+                  <label class="field-label" for="inp-proyecto-alta">Proyecto / Grupo</label>
+                  <input id="inp-proyecto-alta" type="text" value="LIS" placeholder="LIS" />
                 </div>
                 <div class="field-group">
-                  <label class="field-label" for="inp-pin">PIN personal (4 a 12 dígitos)</label>
-                  <input id="inp-pin" type="password" maxlength="12" value="1234" />
+                  <label class="field-label" for="inp-pin">PIN personal (4 a 8 dígitos)</label>
+                  <input id="inp-pin" type="password" maxlength="8" inputmode="numeric" placeholder="4 a 8 números" />
                 </div>
               </div>
-              <label style="display:flex; align-items:flex-start; gap:8px; font-size:0.82rem; color:var(--text-secondary); cursor:pointer; padding:4px 0;">
+
+              <div id="bloque-campos-encargado" style="display:none; flex-direction:column; gap:8px; padding:8px 10px; background:var(--surface-alt); border:1px solid var(--border);">
+                <div class="form-grid">
+                  <div class="field-group">
+                    <label class="field-label" for="inp-rol">Rol asignado (solo Encargados)</label>
+                    <select id="inp-rol">
+                      <option value="Integrante">Integrante / Becario</option>
+                      <option value="Encargado">Encargado de Sistema</option>
+                      <option value="Docente">Docente Encargado</option>
+                    </select>
+                  </div>
+                  <label style="display:flex; align-items:center; gap:8px; font-size:0.78rem; color:var(--text-secondary); cursor:pointer; padding-top:14px;">
+                    <input id="inp-pin-pendiente" type="checkbox" style="width:auto;" onchange="document.getElementById('inp-pin').disabled = this.checked;" />
+                    <span>Definir PIN en primer ingreso</span>
+                  </label>
+                </div>
+              </div>
+
+              <div id="aviso-alta-optimista" style="padding:8px 10px; background:var(--amber-soft); border:1px solid var(--amber); font-size:0.78rem; color:var(--amber-ink);">
+                <strong>Alta moderada:</strong> quedás habilitado en el momento con rol Integrante. Un Encargado recibirá una notificación con miniatura temporal (luego se elimina del disco).
+              </div>
+
+              <label style="display:flex; align-items:flex-start; gap:8px; font-size:0.8rem; color:var(--text-secondary); cursor:pointer; padding:2px 0;">
                 <input id="inp-consentimiento" type="checkbox" checked style="width:auto; margin-top:3px;" />
-                <span>El integrante presta conformidad para el almacenamiento local de descriptores vectoriales (512-D), sin retención de imágenes fotográficas.</span>
+                <span>Presto conformidad para el almacenamiento local de descriptores vectoriales (512-D).</span>
               </label>
-              <div style="padding:9px 11px; background:var(--surface-alt); border:1px solid var(--border); font-size:0.8rem; color:var(--text-secondary); margin-bottom:6px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <span><strong>Captura Multi-Resolución Automática:</strong> Al enrolar se guardan en simultáneo las 4 escalas (<code>112px</code>, <code>128px</code>, <code>160px</code> y <code>224px</code>).</span>
-                  <select id="sel-hotswap-res-alta" style="width:auto; padding:4px 8px; font-size:0.74rem;" onchange="cambiarResolucionHotSwap(this.value)">
-                    <option value="112">Reconocer en: 112×112 px</option>
-                    <option value="128">Reconocer en: 128×128 px</option>
-                    <option value="160" selected>Reconocer en: 160×160 px</option>
-                    <option value="224">Reconocer en: 224×224 px</option>
-                  </select>
-                </div>
-              </div>
+
               <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px;">
-                <button class="btn btn-green" onclick="guardarPerfilGuiado(5)">Alta Guiada (5 poses)</button>
-                <button class="btn btn-outline" onclick="guardarPerfilGuiado(3)">Alta Rápida (3 poses)</button>
-                <button class="btn btn-outline" onclick="guardarPerfil(true)">Ráfaga clásica (5 fotos)</button>
-                <button class="btn btn-outline" onclick="guardarPerfil(false)">Solo con PIN</button>
+                <button id="btn-alta-barrido-5" class="btn btn-green" onclick="guardarPerfilGuiado(5)">Alta Barrido 3D (5 poses)</button>
+                <button id="btn-alta-rapida-3" class="btn btn-outline" onclick="guardarPerfilGuiado(3)">Alta Rápida (3 poses)</button>
+                <button id="btn-alta-solo-pin" class="btn btn-outline" onclick="guardarPerfil(false)">Solo con PIN / Legajo</button>
               </div>
             </div>
           </div>
 
-          <div class="panel">
-            <div class="panel-header">
-              <div class="panel-title-group">
-                <span class="panel-code">FIG_006</span>
-                <span class="panel-title">Nómina de Integrantes y Estado de Vectores</span>
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div id="panel-altas-pendientes" class="panel" style="display:none;">
+              <div class="panel-header">
+                <div class="panel-title-group">
+                  <span class="panel-code">MOD_01</span>
+                  <span class="panel-title">Altas Pendientes de Revisión</span>
+                </div>
+                <span id="cnt-altas-pendientes" class="badge badge-amber">0 PENDIENTES</span>
+              </div>
+              <div id="lista-altas-pendientes" class="panel-body"></div>
+            </div>
+
+            <div id="panel-nomina-padron" class="panel" style="display:none;">
+              <div class="panel-header">
+                <div class="panel-title-group">
+                  <span class="panel-code">FIG_006</span>
+                  <span class="panel-title">Nómina de Integrantes y Administración</span>
+                </div>
+              </div>
+              <div class="panel-body" style="padding:0;">
+                <div style="overflow-x:auto;">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Integrante</th>
+                        <th>Legajo</th>
+                        <th>Rol / Proyecto</th>
+                        <th>Vectores</th>
+                        <th>Estado</th>
+                        <th>Operaciones</th>
+                      </tr>
+                    </thead>
+                    <tbody id="tabla-perfiles"></tbody>
+                  </table>
+                </div>
               </div>
             </div>
-            <div class="panel-body" style="padding:0;">
-              <div style="overflow-x:auto;">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Integrante</th>
-                      <th>Rol / Proyecto</th>
-                      <th>Muestras FaceNet</th>
-                      <th>Estado Actual</th>
-                      <th>Operaciones</th>
-                    </tr>
-                  </thead>
-                  <tbody id="tabla-perfiles"></tbody>
-                </table>
+
+            <div id="panel-padron-restringido" class="panel">
+              <div class="panel-header">
+                <div class="panel-title-group">
+                  <span class="panel-code">FIG_006</span>
+                  <span class="panel-title">Nómina Protegida por Rol</span>
+                </div>
+                <span class="badge badge-neutral">[ PRIVACIDAD ]</span>
+              </div>
+              <div class="panel-body">
+                <p style="font-size:0.86rem; color:var(--text-secondary);">
+                  Por privacidad, la nómina completa de integrantes, bajas y reseteo de PIN solo están disponibles para <strong>Encargados / Docentes</strong>. Si ya tenés cuenta, iniciá sesión para ver tus horas en <strong>Mi Portal</strong> o gestionar el padrón.
+                </p>
+                <div>
+                  <button class="btn btn-sm" onclick="abrirModalAuth()">[ INICIAR SESIÓN ]</button>
+                </div>
               </div>
             </div>
           </div>
@@ -1755,9 +1978,9 @@
         </div>
       </section>
 
-      <!-- VISTA 04: TERMINAL PIN Y SENSORES DE SALA -->
+      <!-- VISTA 04: TERMINAL PIN DE RESPALDO -->
       <section id="vista-puerta" class="view">
-        <div class="grid-dashboard" style="grid-template-columns: 1fr 1fr;">
+        <div style="max-width: 680px; margin: 0 auto;">
           <div class="panel">
             <div class="panel-header">
               <div class="panel-title-group">
@@ -1775,8 +1998,8 @@
                   <select id="sel-persona-pin"></select>
                 </div>
                 <div class="field-group">
-                  <label class="field-label" for="inp-auth-pin">Código PIN (4 a 12 dígitos)</label>
-                  <input id="inp-auth-pin" type="password" maxlength="12" placeholder="••••" />
+                  <label class="field-label" for="inp-auth-pin">Código PIN (4 a 8 dígitos)</label>
+                  <input id="inp-auth-pin" type="password" maxlength="8" inputmode="numeric" placeholder="••••" />
                 </div>
                 <div class="field-group">
                   <label class="field-label" for="sel-origen-pin">Terminal de origen</label>
@@ -1793,246 +2016,221 @@
               <div id="msg-pin-res" style="font-family:var(--font-mono); font-size:0.76rem; font-weight:600;"></div>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div class="panel">
+      <!-- VISTA 05: ESTADÍSTICAS REALES Y EXPORTACIÓN EXCEL -->
+      <section id="vista-estadisticas" class="view">
+        <div id="estadisticas-gate" class="panel" style="max-width:620px; margin:20px auto;">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <span class="panel-code">EST_AUTH</span>
+              <span class="panel-title">Estadísticas Generales Restringidas a Encargados</span>
+            </div>
+            <span class="badge badge-amber">[ SOLO ENCARGADOS / DOCENTES ]</span>
+          </div>
+          <div class="panel-body">
+            <p style="font-size:0.88rem; color:var(--text-secondary);">
+              Las métricas generales de asistencia, ranking horario de integrantes, libro de visitas y exportación a Excel/CSV están protegidas. Si sos integrante, podés consultar tus propias horas desde <strong>Mi Portal</strong>.
+            </p>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn" onclick="abrirModalAuth()">[ INICIAR SESIÓN ]</button>
+              <button id="btn-ir-mi-portal-desde-stats" class="btn btn-outline" style="display:none;" onclick="cambiarVista('mi-portal', document.getElementById('tab-mi-portal'))">Ir a Mi Portal</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="estadisticas-contenido" style="display:none;">
+          <div class="panel" style="margin-bottom: 14px;">
             <div class="panel-header">
               <div class="panel-title-group">
-                <span class="panel-code">FIG_010</span>
-                <span class="panel-title">Inyección de Telemetría Ambiental (Nodo Torre de Estado)</span>
+                <span class="panel-code">EST_001</span>
+                <span class="panel-title">Analítica Real de Asistencia, Permanencia y Visitas</span>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <select id="sel-stats-dias" style="width:auto; padding:4px 8px; font-size:0.74rem;" onchange="cargarEstadisticasAdmin()">
+                  <option value="7">Últimos 7 días</option>
+                  <option value="30" selected>Últimos 30 días</option>
+                  <option value="todo">Histórico completo</option>
+                </select>
+                <button class="btn btn-green btn-sm" onclick="exportarEstadisticasExcel()">[ EXPORTAR EXCEL (.CSV) ]</button>
               </div>
             </div>
             <div class="panel-body">
-              <p class="editorial-lead">
-                Emula el envío periódico de lecturas físicas desde el nodo Arduino UNO + Grove hacia el servicio Portero de borde.
-              </p>
-              <div class="form-grid">
-                <div class="field-group">
-                  <label class="field-label" for="sim-temp">Temperatura (°C)</label>
-                  <input id="sim-temp" type="number" step="0.5" value="23.0" />
+              <div class="metrics-strip" style="margin-bottom: 14px;">
+                <div class="metric-cell">
+                  <div class="metric-label">HORAS ACUMULADAS</div>
+                  <div class="metric-value" id="est-horas-totales">0.0 h</div>
+                  <div class="metric-sub">Sesiones cerradas y en curso</div>
                 </div>
-                <div class="field-group">
-                  <label class="field-label" for="sim-luz">Iluminancia (lx)</label>
-                  <input id="sim-luz" type="number" step="10" value="350" />
+                <div class="metric-cell">
+                  <div class="metric-label">INGRESOS REGISTRADOS</div>
+                  <div class="metric-value" id="est-ingresos-totales">0</div>
+                  <div class="metric-sub">Eventos válidos en período</div>
                 </div>
-                <div class="field-group">
-                  <label class="field-label" for="sim-sonido">Nivel acústico (dB)</label>
-                  <input id="sim-sonido" type="number" step="1" value="40" />
+                <div class="metric-cell">
+                  <div class="metric-label">INTEGRANTES ACTIVOS</div>
+                  <div class="metric-value" id="est-personas-activas">0</div>
+                  <div class="metric-sub">Con movimientos en ventana</div>
+                </div>
+                <div class="metric-cell">
+                  <div class="metric-label">VISITAS GUEST</div>
+                  <div class="metric-value" id="est-visitas-guest">0</div>
+                  <div class="metric-sub" id="est-minutos-guest">0 min acumulados</div>
+                </div>
+                <div class="metric-cell">
+                  <div class="metric-label">MÉTODO PRINCIPAL</div>
+                  <div class="metric-value" id="est-metodo-top">-</div>
+                  <div class="metric-sub" id="est-metodo-sub">Distribución real</div>
                 </div>
               </div>
-              <div style="padding-top:4px;">
-                <button class="btn btn-outline" onclick="publicarAmbiente()">Transmitir lectura al Portero</button>
+
+              <div class="grid-dashboard" style="grid-template-columns: 1fr 1fr; gap: 14px;">
+                <div class="panel">
+                  <div class="panel-header">
+                    <div class="panel-title-group">
+                      <span class="panel-code">FIG_E01</span>
+                      <span class="panel-title">Horas Registradas por Día</span>
+                    </div>
+                  </div>
+                  <div class="panel-body">
+                    <svg id="svg-horas-dia" viewBox="0 0 420 185" style="width:100%; height:auto; display:block;"></svg>
+                  </div>
+                </div>
+
+                <div class="panel">
+                  <div class="panel-header">
+                    <div class="panel-title-group">
+                      <span class="panel-code">FIG_E02</span>
+                      <span class="panel-title">Ingresos por Franja Horaria</span>
+                    </div>
+                  </div>
+                  <div class="panel-body">
+                    <svg id="svg-ocupacion-hora" viewBox="0 0 420 185" style="width:100%; height:auto; display:block;"></svg>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid-dashboard" style="grid-template-columns: 1fr 1.35fr; gap: 14px; margin-top: 14px;">
+                <div class="panel">
+                  <div class="panel-header">
+                    <div class="panel-title-group">
+                      <span class="panel-code">FIG_E03</span>
+                      <span class="panel-title">Resumen por Método y Proyecto</span>
+                    </div>
+                  </div>
+                  <div id="est-barras-metodo-proy" class="panel-body" style="gap:10px;"></div>
+                </div>
+
+                <div class="panel">
+                  <div class="panel-header">
+                    <div class="panel-title-group">
+                      <span class="panel-code">FIG_E04</span>
+                      <span class="panel-title">Carga Horaria Real por Integrante</span>
+                    </div>
+                  </div>
+                  <div class="panel-body" style="padding:0; max-height:260px; overflow-y:auto;">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Integrante</th>
+                          <th>Legajo</th>
+                          <th>Sesiones</th>
+                          <th>Horas</th>
+                        </tr>
+                      </thead>
+                      <tbody id="est-tabla-personas"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel" style="margin-top: 14px;">
+                <div class="panel-header">
+                  <div class="panel-title-group">
+                    <span class="panel-code">FIG_E05</span>
+                    <span class="panel-title">Libro de Visitas (Modo Guest)</span>
+                  </div>
+                </div>
+                <div class="panel-body" style="padding:0; max-height:220px; overflow-y:auto;">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Visitante</th>
+                        <th>Motivo</th>
+                        <th>Responsable</th>
+                        <th>Entrada</th>
+                        <th>Minutos</th>
+                      </tr>
+                    </thead>
+                    <tbody id="est-tabla-guest"></tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- VISTA 05: ESTADÍSTICAS Y MÉTRICAS DE ASISTENCIA (MOCKUP) -->
-      <section id="vista-estadisticas" class="view">
-        <div class="panel" style="margin-bottom: 18px;">
-          <div class="panel-header">
-            <div class="panel-title-group">
-              <span class="panel-code">EST_001</span>
-              <span class="panel-title">Analítica de Asistencia, Permanencia y Uso del Laboratorio</span>
+      <!-- VISTA PERSONALES: MI PORTAL (SOLO DATOS PROPIOS + CAMBIO DE PIN) -->
+      <section id="vista-mi-portal" class="view">
+        <div class="grid-dashboard" style="grid-template-columns: 1fr 1.4fr;">
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <span class="panel-code">ME_01</span>
+                <span class="panel-title">Mi Perfil y Seguridad (PIN)</span>
+              </div>
+              <span id="badge-mi-rol" class="badge badge-blue">INTEGRANTE</span>
             </div>
-            <span class="badge badge-amber">[ VISTA PREVIA · DATOS MOCK ]</span>
+            <div class="panel-body">
+              <div id="mi-resumen-datos" style="padding:10px; background:var(--surface-alt); border:1px solid var(--border); font-family:var(--font-mono); font-size:0.78rem;"></div>
+
+              <div style="border-top:1px solid var(--border); padding-top:10px;">
+                <div class="subsection-title"><span>[ CAMBIAR MI PIN (4 A 8 DÍGITOS) ]</span></div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  <input id="inp-pin-actual" type="password" maxlength="12" inputmode="numeric" placeholder="PIN actual" />
+                  <div class="form-grid">
+                    <input id="inp-pin-nuevo" type="password" maxlength="8" inputmode="numeric" placeholder="Nuevo PIN (4-8 dígitos)" />
+                    <input id="inp-pin-repetir" type="password" maxlength="8" inputmode="numeric" placeholder="Repetir nuevo PIN" />
+                  </div>
+                  <button class="btn btn-sm" onclick="cambiarMiPin()">Actualizar mi PIN</button>
+                  <div id="msg-cambiar-pin" style="font-family:var(--font-mono); font-size:0.74rem; min-height:16px;"></div>
+                </div>
+              </div>
+
+              <div style="border-top:1px solid var(--border); padding-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-green btn-sm" onclick="reenrolarMiRostro()">Re-enrolar mi rostro 3D</button>
+                <button class="btn btn-outline btn-sm" onclick="cargarMiPortal()">Actualizar mis datos</button>
+              </div>
+            </div>
           </div>
-          <div class="panel-body">
-            <div class="metrics-strip" style="margin-bottom: 16px;">
-              <div class="metric-cell">
-                <div class="metric-label">HORAS ACUMULADAS (MES)</div>
-                <div class="metric-value">312.5 h</div>
-                <div class="metric-sub">+14% respecto al mes anterior</div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <span class="panel-code">ME_02</span>
+                <span class="panel-title">Mis Horas y Movimientos</span>
               </div>
-              <div class="metric-cell">
-                <div class="metric-label">PERMANENCIA PROMEDIO</div>
-                <div class="metric-value">3h 42m</div>
-                <div class="metric-sub">Por jornada presencial registrada</div>
-              </div>
-              <div class="metric-cell">
-                <div class="metric-label">FRANJA PICO</div>
-                <div class="metric-value">15:00–18:00</div>
-                <div class="metric-sub">Media de 6 integrantes simultáneos</div>
-              </div>
-              <div class="metric-cell">
-                <div class="metric-label">MÉTODO DE FICHAJE</div>
-                <div class="metric-value">89% Facial</div>
-                <div class="metric-sub">11% respaldo por PIN táctil</div>
-              </div>
+              <span id="mi-horas-badge" class="badge badge-green">0.0 h</span>
             </div>
-
-            <div class="grid-dashboard" style="grid-template-columns: 1fr 1fr; gap: 18px;">
-              <!-- Gráfico 1: Barras Semanales -->
-              <div class="panel">
-                <div class="panel-header">
-                  <div class="panel-title-group">
-                    <span class="panel-code">FIG_E01</span>
-                    <span class="panel-title">Horas Registradas por Día (Última Semana)</span>
-                  </div>
-                  <span class="badge badge-blue">[ LUN — SÁB ]</span>
-                </div>
-                <div class="panel-body">
-                  <svg viewBox="0 0 420 190" style="width:100%; height:auto; display:block;" role="img" aria-label="Gráfico de barras de horas semanales">
-                    <line x1="36" y1="20" x2="36" y2="155" stroke="currentColor" stroke-opacity="0.25" />
-                    <line x1="36" y1="155" x2="404" y2="155" stroke="currentColor" stroke-opacity="0.35" />
-                    <line x1="36" y1="110" x2="404" y2="110" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
-                    <line x1="36" y1="65" x2="404" y2="65" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
-                    <text x="8" y="158" font-size="9" fill="currentColor" opacity="0.6" font-family="monospace">0h</text>
-                    <text x="4" y="113" font-size="9" fill="currentColor" opacity="0.6" font-family="monospace">15h</text>
-                    <text x="4" y="68" font-size="9" fill="currentColor" opacity="0.6" font-family="monospace">30h</text>
-                    <!-- Lun 18h -->
-                    <rect x="52" y="101" width="36" height="54" fill="#38bdf8" fill-opacity="0.85" />
-                    <text x="60" y="95" font-size="9" fill="currentColor" font-family="monospace">18h</text>
-                    <text x="61" y="172" font-size="10" fill="currentColor" opacity="0.75" font-family="monospace">LUN</text>
-                    <!-- Mar 24h -->
-                    <rect x="110" y="83" width="36" height="72" fill="#38bdf8" fill-opacity="0.85" />
-                    <text x="118" y="77" font-size="9" fill="currentColor" font-family="monospace">24h</text>
-                    <text x="119" y="172" font-size="10" fill="currentColor" opacity="0.75" font-family="monospace">MAR</text>
-                    <!-- Mie 29h -->
-                    <rect x="168" y="68" width="36" height="87" fill="#10b981" fill-opacity="0.9" />
-                    <text x="176" y="62" font-size="9" fill="currentColor" font-family="monospace">29h</text>
-                    <text x="177" y="172" font-size="10" fill="currentColor" opacity="0.75" font-family="monospace">MIÉ</text>
-                    <!-- Jue 26h -->
-                    <rect x="226" y="77" width="36" height="78" fill="#38bdf8" fill-opacity="0.85" />
-                    <text x="234" y="71" font-size="9" fill="currentColor" font-family="monospace">26h</text>
-                    <text x="235" y="172" font-size="10" fill="currentColor" opacity="0.75" font-family="monospace">JUE</text>
-                    <!-- Vie 21h -->
-                    <rect x="284" y="92" width="36" height="63" fill="#38bdf8" fill-opacity="0.85" />
-                    <text x="292" y="86" font-size="9" fill="currentColor" font-family="monospace">21h</text>
-                    <text x="293" y="172" font-size="10" fill="currentColor" opacity="0.75" font-family="monospace">VIE</text>
-                    <!-- Sab 7h -->
-                    <rect x="342" y="134" width="36" height="21" fill="#f59e0b" fill-opacity="0.8" />
-                    <text x="352" y="128" font-size="9" fill="currentColor" font-family="monospace">7h</text>
-                    <text x="351" y="172" font-size="10" fill="currentColor" opacity="0.75" font-family="monospace">SÁB</text>
-                  </svg>
-                </div>
+            <div class="panel-body">
+              <div id="mi-kpis" style="display:flex; gap:12px; flex-wrap:wrap; font-family:var(--font-mono); font-size:0.8rem;"></div>
+              <div style="overflow-x:auto; max-height:280px; border:1px solid var(--border);">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Fecha/Hora</th>
+                      <th>Tipo</th>
+                      <th>Método</th>
+                      <th>Origen</th>
+                    </tr>
+                  </thead>
+                  <tbody id="mi-tabla-eventos"></tbody>
+                </table>
               </div>
-
-              <!-- Gráfico 2: Curva de Ocupación Horaria -->
-              <div class="panel">
-                <div class="panel-header">
-                  <div class="panel-title-group">
-                    <span class="panel-code">FIG_E02</span>
-                    <span class="panel-title">Curva de Ocupación Promedio por Hora</span>
-                  </div>
-                  <span class="badge badge-green">[ 08:00 — 21:00 ]</span>
-                </div>
-                <div class="panel-body">
-                  <svg viewBox="0 0 420 190" style="width:100%; height:auto; display:block;" role="img" aria-label="Curva de ocupación horaria del laboratorio">
-                    <line x1="36" y1="20" x2="36" y2="155" stroke="currentColor" stroke-opacity="0.25" />
-                    <line x1="36" y1="155" x2="404" y2="155" stroke="currentColor" stroke-opacity="0.35" />
-                    <line x1="36" y1="100" x2="404" y2="100" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
-                    <line x1="36" y1="45" x2="404" y2="45" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
-                    <text x="12" y="158" font-size="9" fill="currentColor" opacity="0.6" font-family="monospace">0</text>
-                    <text x="12" y="103" font-size="9" fill="currentColor" opacity="0.6" font-family="monospace">4</text>
-                    <text x="12" y="48" font-size="9" fill="currentColor" opacity="0.6" font-family="monospace">8</text>
-                    <polygon points="48,155 48,142 96,125 144,98 192,110 240,70 288,48 336,64 384,122 384,155" fill="#10b981" fill-opacity="0.18" />
-                    <polyline points="48,142 96,125 144,98 192,110 240,70 288,48 336,64 384,122" fill="none" stroke="#10b981" stroke-width="2.5" />
-                    <circle cx="288" cy="48" r="4" fill="#10b981" />
-                    <text x="272" y="37" font-size="9" fill="#10b981" font-family="monospace">PICO (7)</text>
-                    <text x="38" y="172" font-size="9" fill="currentColor" opacity="0.7" font-family="monospace">08h</text>
-                    <text x="134" y="172" font-size="9" fill="currentColor" opacity="0.7" font-family="monospace">12h</text>
-                    <text x="230" y="172" font-size="9" fill="currentColor" opacity="0.7" font-family="monospace">16h</text>
-                    <text x="326" y="172" font-size="9" fill="currentColor" opacity="0.7" font-family="monospace">19h</text>
-                    <text x="374" y="172" font-size="9" fill="currentColor" opacity="0.7" font-family="monospace">21h</text>
-                  </svg>
-                </div>
-              </div>
-            </div>
-
-            <div class="grid-dashboard" style="grid-template-columns: 1fr 1.3fr; gap: 18px; margin-top: 18px;">
-              <!-- Desglose por Método y Proyecto -->
-              <div class="panel">
-                <div class="panel-header">
-                  <div class="panel-title-group">
-                    <span class="panel-code">FIG_E03</span>
-                    <span class="panel-title">Distribución por Método y Dedicación</span>
-                  </div>
-                </div>
-                <div class="panel-body" style="display:flex; flex-direction:column; gap:12px;">
-                  <div>
-                    <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.76rem; margin-bottom:4px;">
-                      <span>Cara + Gesto (Biometría)</span><strong>89%</strong>
-                    </div>
-                    <div style="height:10px; background:var(--surface-alt); border:1px solid var(--border);">
-                      <div style="width:89%; height:100%; background:var(--ok);"></div>
-                    </div>
-                  </div>
-                  <div>
-                    <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.76rem; margin-bottom:4px;">
-                      <span>PIN Táctil (Tablet)</span><strong>11%</strong>
-                    </div>
-                    <div style="height:10px; background:var(--surface-alt); border:1px solid var(--border);">
-                      <div style="width:11%; height:100%; background:var(--accent);"></div>
-                    </div>
-                  </div>
-                  <div style="border-top:1px solid var(--border); padding-top:10px;">
-                    <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.76rem; margin-bottom:4px;">
-                      <span>Proyecto LIS · Investigación</span><strong>64%</strong>
-                    </div>
-                    <div style="height:10px; background:var(--surface-alt); border:1px solid var(--border);">
-                      <div style="width:64%; height:100%; background:#38bdf8;"></div>
-                    </div>
-                  </div>
-                  <div>
-                    <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.76rem; margin-bottom:4px;">
-                      <span>Becas / Prácticas / Tesinas</span><strong>36%</strong>
-                    </div>
-                    <div style="height:10px; background:var(--surface-alt); border:1px solid var(--border);">
-                      <div style="width:36%; height:100%; background:#f59e0b;"></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Tabla Mock por Integrante -->
-              <div class="panel">
-                <div class="panel-header">
-                  <div class="panel-title-group">
-                    <span class="panel-code">FIG_E04</span>
-                    <span class="panel-title">Resumen de Carga Horaria (Ejemplo)</span>
-                  </div>
-                  <span class="badge badge-amber">[ MOCK ]</span>
-                </div>
-                <div class="panel-body" style="padding:0;">
-                  <table class="data-table">
-                    <thead>
-                      <tr>
-                        <th>Integrante</th>
-                        <th>Días</th>
-                        <th>Horas Mes</th>
-                        <th>Último método</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td><strong>Ceballos, Jonas</strong></td>
-                        <td>14</td>
-                        <td>52.4 h</td>
-                        <td><span class="badge badge-green">Cara+Gesto</span></td>
-                      </tr>
-                      <tr>
-                        <td><strong>Pérez, Sofía</strong></td>
-                        <td>12</td>
-                        <td>44.0 h</td>
-                        <td><span class="badge badge-green">Cara+Gesto</span></td>
-                      </tr>
-                      <tr>
-                        <td><strong>Gómez, Lucas</strong></td>
-                        <td>10</td>
-                        <td>38.5 h</td>
-                        <td><span class="badge badge-blue">PIN Táctil</span></td>
-                      </tr>
-                      <tr>
-                        <td><strong>Martínez, Ana</strong></td>
-                        <td>9</td>
-                        <td>31.2 h</td>
-                        <td><span class="badge badge-green">Cara+Gesto</span></td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <div class="subsection-title" style="margin-top:6px;"><span>[ MIS PRÉSTAMOS ACTIVOS ]</span></div>
+              <div id="mi-lista-prestamos" style="font-size:0.8rem;"></div>
             </div>
           </div>
         </div>
@@ -2396,30 +2594,127 @@
             </div>
           </div>
         </div>
-      </section>
 
-      <!-- PIE DE PÁGINA CON DITHERING ESTILO MAKING SOFTWARE -->
-      <footer class="ms-footer">
-        <div class="perforated-rule" style="margin-bottom: 12px;"></div>
-        <div>| LIS · LABORATORIO DE INVESTIGACIÓN DE SOFTWARE |</div>
-        <div style="margin-top: 3px;">CONSOLA DE CONTROL BIOMÉTRICO Y TELEMETRÍA DE BORDE · UTN FRC</div>
-        <div style="margin-top: 4px;">[ © 1998 — 2026 · SISTEMA DE DISEÑO TÉCNICO BLUEPRINT ]</div>
-        <div class="ms-dither-strip"></div>
-      </footer>
+        <footer class="ms-footer">
+          <div class="perforated-rule" style="margin-bottom: 12px;"></div>
+          <div>| LIS · LABORATORIO DE INVESTIGACIÓN DE SOFTWARE |</div>
+          <div style="margin-top: 3px;">CONSOLA DE CONTROL BIOMÉTRICO Y TELEMETRÍA DE BORDE · UTN FRC</div>
+          <div style="margin-top: 4px;">[ © 1998 — 2026 · SISTEMA DE DISEÑO TÉCNICO BLUEPRINT ]</div>
+          <div class="ms-dither-strip"></div>
+        </footer>
+      </section>
     </main>
   </div>
 
-  <!-- MODAL TECLADO NUMÉRICO TÁCTIL (KIOSCO TABLET) -->
-  <div id="modal-pin-kiosco" class="pin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-pin-titulo">
+  <!-- MODAL GUEST / LIBRO DE VISITAS SIN BIOMETRÍA -->
+  <div id="modal-guest" class="pin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-guest-titulo">
+    <div class="pin-modal-card" style="max-width:420px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span id="modal-guest-titulo" style="font-family:var(--font-mono); font-size:0.84rem; font-weight:700;">INGRESO INVITADO (GUEST · SIN FOTOS)</span>
+        <button class="btn btn-outline btn-sm" onclick="cerrarModalGuest()">CERRAR</button>
+      </div>
+      <p style="font-size:0.8rem; color:var(--text-secondary);">Para personas externas que vienen a estudiar o usar una computadora. No guarda datos biométricos y se cierra al finalizar el día.</p>
+      <div class="field-group">
+        <label class="field-label" for="inp-guest-nombre">Nombre / Legajo</label>
+        <input id="inp-guest-nombre" type="text" placeholder="Ej.: Juan Gómez · 91234" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="sel-guest-motivo">Motivo de visita</label>
+        <select id="sel-guest-motivo">
+          <option value="Estudiar">Estudiar</option>
+          <option value="Usar PC">Usar PC</option>
+          <option value="Reunión">Reunión</option>
+          <option value="Otro">Otro</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="sel-guest-resp">Responsable en sala (opcional)</label>
+        <select id="sel-guest-resp"></select>
+      </div>
+      <button class="btn btn-green" style="min-height:42px;" onclick="registrarVisitaGuest()">Registrar ingreso invitado</button>
+      <div id="modal-guest-msg" style="font-family:var(--font-mono); font-size:0.76rem; min-height:16px;"></div>
+    </div>
+  </div>
+
+  <!-- MODAL AUTENTICACIÓN POR LEGAJO + PIN (BOOTSTRAP / PRIMER INGRESO / RESET / LOGIN) -->
+  <div id="modal-auth" class="pin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-auth-titulo">
+    <div class="pin-modal-card" style="max-width:410px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span id="modal-auth-titulo" style="font-family:var(--font-mono); font-size:0.84rem; font-weight:700;">INICIO DE SESIÓN POR LEGAJO</span>
+        <button class="btn btn-outline btn-sm" onclick="cerrarModalAuth()">CERRAR</button>
+      </div>
+
+      <!-- Flujo 1: Paso Legajo -->
+      <div id="auth-paso-legajo" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="field-group">
+          <label class="field-label" for="auth-inp-legajo">Legajo universitario</label>
+          <input id="auth-inp-legajo" type="text" placeholder="Ej.: 89412" onkeydown="if(event.key==='Enter')verificarLegajoAuth()" />
+        </div>
+        <button class="btn" onclick="verificarLegajoAuth()">Continuar →</button>
+      </div>
+
+      <!-- Flujo 2A: Cuenta con PIN configurado -->
+      <div id="auth-paso-pin" style="display:none; flex-direction:column; gap:10px;">
+        <div id="auth-saludo-pin" style="font-family:var(--font-mono); font-size:0.78rem; color:var(--accent);"></div>
+        <div class="field-group">
+          <label class="field-label" for="auth-inp-pin">Tu PIN personal</label>
+          <input id="auth-inp-pin" type="password" maxlength="8" inputmode="numeric" placeholder="••••" onkeydown="if(event.key==='Enter')enviarLoginAuth()" />
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-outline btn-sm" onclick="mostrarPasoLegajoAuth()">← Cambiar legajo</button>
+          <button class="btn btn-green" style="flex:1;" onclick="enviarLoginAuth()">Ingresar</button>
+        </div>
+      </div>
+
+      <!-- Flujo 2B: Primer ingreso o Reset con código temporal -->
+      <div id="auth-paso-definir" style="display:none; flex-direction:column; gap:8px;">
+        <div id="auth-saludo-definir" style="font-family:var(--font-mono); font-size:0.78rem; color:var(--accent);"></div>
+        <div id="auth-wrap-codigo-reset" class="field-group" style="display:none;">
+          <label class="field-label" for="auth-inp-codigo-reset">Código temporal del Encargado (4 dígitos)</label>
+          <input id="auth-inp-codigo-reset" type="text" maxlength="6" inputmode="numeric" placeholder="Código de 1 uso" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="auth-inp-nuevo-pin">Creá tu PIN (4 a 8 dígitos)</label>
+          <input id="auth-inp-nuevo-pin" type="password" maxlength="8" inputmode="numeric" placeholder="4 a 8 números" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="auth-inp-rep-pin">Repetí tu PIN</label>
+          <input id="auth-inp-rep-pin" type="password" maxlength="8" inputmode="numeric" placeholder="Repetir PIN" />
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-outline btn-sm" onclick="mostrarPasoLegajoAuth()">← Volver</button>
+          <button class="btn btn-green" style="flex:1;" onclick="enviarDefinirPinAuth()">Guardar PIN e ingresar</button>
+        </div>
+      </div>
+
+      <div id="auth-msg" style="font-family:var(--font-mono); font-size:0.76rem; font-weight:600; min-height:18px;"></div>
+    </div>
+  </div>
+
+  <!-- MODAL CÓDIGO TEMPORAL DE RESETEO -->
+  <div id="modal-reset-codigo" class="pin-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="pin-modal-card" style="max-width:360px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-family:var(--font-mono); font-size:0.82rem; font-weight:700;">CÓDIGO TEMPORAL GENERADO</span>
+        <button class="btn btn-outline btn-sm" onclick="document.getElementById('modal-reset-codigo').classList.remove('abierto')">CERRAR</button>
+      </div>
+      <div id="reset-codigo-nombre" style="font-size:0.84rem; color:var(--text-secondary);"></div>
+      <div id="reset-codigo-valor" class="pin-display-box" style="letter-spacing:0.35em; font-size:2rem; color:var(--accent);">----</div>
+      <p style="font-size:0.76rem; color:var(--muted);">Dictale este código de un solo uso al integrante (vence en 15 minutos). Al ingresar con su Legajo + código deberá elegir su nuevo PIN.</p>
+    </div>
+  </div>
+
+  <!-- MODAL TECLADO NUMÉRICO COMPACTO (SOPORTE TÁCTIL Y TECLADO FÍSICO) -->
+  <div id="modal-pin-kiosco" class="pin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-pin-titulo" onclick="if (event.target === this) cerrarModalPin()">
     <div class="pin-modal-card">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <span id="modal-pin-titulo" style="font-family:var(--font-mono); font-size:0.84rem; font-weight:700; letter-spacing:0.08em;">FICHADO RÁPIDO POR PIN</span>
+        <span id="modal-pin-titulo" style="font-family:var(--font-mono); font-size:0.76rem; font-weight:700; letter-spacing:0.06em;">FICHADO POR PIN</span>
         <button class="btn btn-outline btn-sm" onclick="cerrarModalPin()">CERRAR</button>
       </div>
-      <div style="font-size:0.78rem; color:var(--text-secondary);">
-        Ingresá tu PIN personal (4 a 12 dígitos); el sistema identifica automáticamente quién sos.
+      <div style="font-size:0.74rem; color:var(--text-secondary);">
+        PIN personal (4 a 8 dígitos). Podés usar tu teclado o tocar los números.
       </div>
-      <div id="modal-pin-display" class="pin-display-box" style="letter-spacing:0.22em; font-size:1.45rem;">----</div>
+      <input id="modal-pin-input" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••" class="pin-display-box" style="width:100%; min-height:38px; padding:6px 8px; font-size:1.25rem; letter-spacing:0.25em; user-select:auto;" oninput="alCambiarInputPinKiosco(this)" />
       <div class="pin-numpad-grid">
         <button type="button" class="pin-key-btn" onclick="teclaModalPin('1')">1</button>
         <button type="button" class="pin-key-btn" onclick="teclaModalPin('2')">2</button>
@@ -2434,11 +2729,11 @@
         <button type="button" class="pin-key-btn" onclick="teclaModalPin('0')">0</button>
         <button type="button" class="pin-key-btn key-fn" onclick="teclaModalPin('DEL')">BORRAR</button>
       </div>
-      <div style="display:flex; gap:10px; margin-top:4px;">
-        <button type="button" class="btn btn-green" style="flex:1; min-height:48px; font-size:0.88rem;" onclick="enviarPinKiosco('entrada')">ENTRADA</button>
-        <button type="button" class="btn btn-outline" style="flex:1; min-height:48px; font-size:0.88rem;" onclick="enviarPinKiosco('salida')">SALIDA</button>
+      <div style="display:flex; gap:8px; margin-top:2px;">
+        <button type="button" class="btn btn-green" style="flex:1; min-height:38px; font-size:0.82rem;" onclick="enviarPinKiosco('entrada')">ENTRADA</button>
+        <button type="button" class="btn btn-outline" style="flex:1; min-height:38px; font-size:0.82rem;" onclick="enviarPinKiosco('salida')">SALIDA</button>
       </div>
-      <div id="modal-pin-msg" style="font-family:var(--font-mono); font-size:0.78rem; font-weight:600; min-height:18px; text-align:center;"></div>
+      <div id="modal-pin-msg" style="font-family:var(--font-mono); font-size:0.74rem; font-weight:600; min-height:16px; text-align:center;"></div>
     </div>
   </div>
 
@@ -2751,6 +3046,16 @@
       }
     }
 
+    let estabaAutenticado = false;
+    let legajoPendienteAuth = '';
+    let requiereCodigoResetAuth = false;
+
+    function escHtml(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
     function cambiarVista(nombre, btn) {
       document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -2760,7 +3065,16 @@
       if (nombre === 'acerca') {
         renderizarBotonesCapasIso();
         aplicarTransformacionesIso();
+      } else if (nombre === 'estadisticas') {
+        cargarEstadisticasAdmin();
+      } else if (nombre === 'mi-portal') {
+        cargarMiPortal();
       }
+      actualizarEstado(true);
+    }
+
+    function irAAltasPendientes() {
+      cambiarVista('perfiles', document.querySelectorAll('.tab-btn')[1]);
     }
 
     function alternarTema() {
@@ -2787,10 +3101,390 @@
     async function apiPost(ruta, body) {
       const r = await fetch(ruta, {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body || {})
       });
       return await r.json();
+    }
+
+    async function apiGet(ruta) {
+      const r = await fetch(ruta, { credentials: 'same-origin' });
+      return { ok: r.ok, status: r.status, data: await r.json() };
+    }
+
+    // ---- AUTENTICACIÓN LEGAJO + PIN + CÓDIGO TEMPORAL ----
+    function abrirModalAuth() {
+      const msg = document.getElementById('auth-msg');
+      if (msg) msg.textContent = '';
+      const inpLeg = document.getElementById('auth-inp-legajo');
+      if (inpLeg) inpLeg.value = '';
+      document.getElementById('auth-paso-legajo').style.display = 'flex';
+      document.getElementById('auth-paso-pin').style.display = 'none';
+      document.getElementById('auth-paso-definir').style.display = 'none';
+      document.getElementById('modal-auth').classList.add('abierto');
+      setTimeout(() => document.getElementById('auth-inp-legajo')?.focus(), 40);
+    }
+    function cerrarModalAuth() {
+      document.getElementById('modal-auth').classList.remove('abierto');
+    }
+    function mostrarPasoLegajoAuth() {
+      document.getElementById('auth-msg').textContent = '';
+      document.getElementById('auth-paso-legajo').style.display = 'flex';
+      document.getElementById('auth-paso-pin').style.display = 'none';
+      document.getElementById('auth-paso-definir').style.display = 'none';
+      setTimeout(() => document.getElementById('auth-inp-legajo')?.focus(), 40);
+    }
+    function _setAuthMsg(txt, ok = false) {
+      const m = document.getElementById('auth-msg');
+      m.style.color = ok ? 'var(--ok)' : 'var(--bad)';
+      m.textContent = txt || '';
+    }
+    async function verificarLegajoAuth() {
+      const legajo = document.getElementById('auth-inp-legajo').value.trim();
+      if (!legajo) { _setAuthMsg('Ingresá tu número de legajo.'); return; }
+      const res = await apiPost('/auth/check_legajo', { legajo });
+      if (!res.ok) { _setAuthMsg(res.error || 'Error consultando legajo.'); return; }
+      if (!res.existe) { _setAuthMsg('Legajo no encontrado en el padrón.'); return; }
+      legajoPendienteAuth = legajo;
+      requiereCodigoResetAuth = Boolean(res.requiere_codigo_reset);
+      _setAuthMsg('');
+      document.getElementById('auth-paso-legajo').style.display = 'none';
+      if (res.pin_pendiente) {
+        document.getElementById('auth-saludo-definir').textContent =
+          `Hola ${res.nombre} · ${requiereCodigoResetAuth ? 'Ingresá el código temporal y creá tu PIN nuevo' : 'Primer ingreso: creá tu PIN (4 a 8 dígitos)'}`;
+        document.getElementById('auth-wrap-codigo-reset').style.display = requiereCodigoResetAuth ? 'flex' : 'none';
+        document.getElementById('auth-inp-codigo-reset').value = '';
+        document.getElementById('auth-inp-nuevo-pin').value = '';
+        document.getElementById('auth-inp-rep-pin').value = '';
+        document.getElementById('auth-paso-definir').style.display = 'flex';
+      } else {
+        document.getElementById('auth-saludo-pin').textContent = `Legajo ${legajo} · ${res.nombre}`;
+        document.getElementById('auth-inp-pin').value = '';
+        document.getElementById('auth-paso-pin').style.display = 'flex';
+        document.getElementById('auth-inp-pin').focus();
+      }
+    }
+    async function enviarLoginAuth() {
+      const pin = document.getElementById('auth-inp-pin').value.trim();
+      const res = await apiPost('/auth/login', { legajo: legajoPendienteAuth, pin });
+      if (!res.ok) { _setAuthMsg(res.error || 'Credenciales incorrectas'); return; }
+      cerrarModalAuth();
+      await actualizarEstado(true);
+    }
+    async function enviarDefinirPinAuth() {
+      const p1 = document.getElementById('auth-inp-nuevo-pin').value.trim();
+      const p2 = document.getElementById('auth-inp-rep-pin').value.trim();
+      if (p1 !== p2) { _setAuthMsg('Los PINs ingresados no coinciden.'); return; }
+      const payload = { legajo: legajoPendienteAuth, nuevo_pin: p1 };
+      if (requiereCodigoResetAuth) {
+        payload.codigo_reset = document.getElementById('auth-inp-codigo-reset').value.trim();
+      }
+      const res = await apiPost('/auth/definir_pin', payload);
+      if (!res.ok) { _setAuthMsg(res.error || 'No se pudo definir el PIN'); return; }
+      cerrarModalAuth();
+      await actualizarEstado(true);
+    }
+    async function cerrarSesionAuth() {
+      await apiPost('/auth/logout', {});
+      estabaAutenticado = false;
+      if (estadoGlobal?.cliente_local === false) {
+        cambiarVista('remoto-login', null);
+      } else {
+        cambiarVista('pared', document.querySelector('.tab-btn[data-tab="pared"]'));
+      }
+      await actualizarEstado();
+    }
+
+    function iniciarLoginDesdeRemoto() {
+      const legRem = (document.getElementById('remoto-inp-legajo')?.value || '').trim();
+      abrirModalAuth();
+      if (legRem) {
+        const inp = document.getElementById('auth-inp-legajo');
+        if (inp) inp.value = legRem;
+        verificarLegajoAuth();
+      }
+    }
+
+    function aplicarModoCliente(esLocal, aut, esEnc, avisos) {
+      document.body.setAttribute('data-modo-cliente', esLocal ? 'local' : 'remoto');
+      document.body.setAttribute('data-es-encargado', esEnc ? 'true' : 'false');
+
+      const imgCam = document.getElementById('img-camara');
+      if (imgCam) {
+        const dst = imgCam.getAttribute('data-src') || '/video_feed';
+        if (esLocal) {
+          if (!imgCam.getAttribute('src')) imgCam.setAttribute('src', dst);
+        } else if (imgCam.getAttribute('src')) {
+          imgCam.removeAttribute('src');
+        }
+      }
+
+      const tabBtns = document.querySelectorAll('.nav-tabs .tab-btn');
+      const secActiva = document.querySelector('.view.active')?.id || '';
+
+      if (esLocal) {
+        tabBtns.forEach(b => {
+          const dt = b.dataset.tab;
+          b.style.display = (dt === 'mi-portal') ? (aut ? 'inline-flex' : 'none') : 'inline-flex';
+        });
+        if (secActiva === 'vista-remoto-login') {
+          cambiarVista('pared', document.querySelector('.tab-btn[data-tab="pared"]'));
+        }
+        return;
+      }
+
+      if (!aut) {
+        tabBtns.forEach(b => { b.style.display = 'none'; });
+        if (secActiva !== 'vista-remoto-login') {
+          cambiarVista('remoto-login', null);
+        }
+        const avBox = document.getElementById('remoto-avisos-box');
+        const avLista = document.getElementById('remoto-avisos-lista');
+        if (avBox && avLista) {
+          const lista = Array.isArray(avisos) ? avisos : [];
+          avBox.style.display = lista.length ? 'flex' : 'none';
+          avLista.innerHTML = lista.map(av => `
+            <div style="border-left:3px solid var(--accent); padding-left:8px; font-size:0.82rem;">
+              <strong>${escHtml(av.texto)}</strong>
+              <div style="font-family:var(--font-mono); font-size:0.68rem; color:var(--muted);">Autor: ${escHtml(av.autor || 'LIS')}</div>
+            </div>
+          `).join('');
+        }
+      } else if (!esEnc) {
+        const permitidas = new Set(['mi-portal', 'acerca']);
+        tabBtns.forEach(b => {
+          b.style.display = permitidas.has(b.dataset.tab) ? 'inline-flex' : 'none';
+        });
+        if (secActiva !== 'vista-mi-portal' && secActiva !== 'vista-acerca') {
+          cambiarVista('mi-portal', document.querySelector('.tab-btn[data-tab="mi-portal"]'));
+        }
+      } else {
+        const permitidas = new Set(['estadisticas', 'perfiles', 'mi-portal', 'pared', 'inventario', 'acerca']);
+        tabBtns.forEach(b => {
+          b.style.display = permitidas.has(b.dataset.tab) ? 'inline-flex' : 'none';
+        });
+        if (secActiva === 'vista-remoto-login' || secActiva === 'vista-puerta') {
+          cambiarVista('estadisticas', document.querySelector('.tab-btn[data-tab="estadisticas"]'));
+        }
+      }
+    }
+
+    // ---- MODO GUEST (LIBRO DE VISITAS SIN BIOMETRÍA) ----
+    function abrirModalGuest() {
+      document.getElementById('inp-guest-nombre').value = '';
+      document.getElementById('modal-guest-msg').textContent = '';
+      const sel = document.getElementById('sel-guest-resp');
+      const pres = Object.values(estadoGlobal?.presentes || {});
+      sel.innerHTML = `<option value="">Sin responsable específico</option>` +
+        pres.map(p => `<option value="${escHtml(p.nombre)}">${escHtml(p.nombre)}</option>`).join('');
+      document.getElementById('modal-guest').classList.add('abierto');
+    }
+    function cerrarModalGuest() {
+      document.getElementById('modal-guest').classList.remove('abierto');
+    }
+    async function registrarVisitaGuest() {
+      const nombre = document.getElementById('inp-guest-nombre').value.trim();
+      const motivo = document.getElementById('sel-guest-motivo').value;
+      const responsable = document.getElementById('sel-guest-resp').value;
+      const box = document.getElementById('modal-guest-msg');
+      const res = await apiPost('/visitas/entrada', { nombre, motivo, responsable });
+      if (!res.ok) {
+        box.style.color = 'var(--bad)';
+        box.textContent = res.error || 'No se pudo registrar la visita.';
+        return;
+      }
+      cerrarModalGuest();
+      await actualizarEstado(true);
+    }
+    async function marcarSalidaGuest(visitaId, nombre) {
+      await apiPost('/visitas/salida', { visita_id: visitaId, nombre });
+      await actualizarEstado(true);
+    }
+
+    // ---- MODERACIÓN ALTAS PENDIENTES & ADMIN PADRÓN ----
+    async function aprobarAltaPendiente(id) {
+      await apiPost('/admin/altas_pendientes/aprobar', { persona_id: id });
+      await actualizarEstado(true);
+    }
+    async function cancelarAltaPendiente(id, nombre) {
+      if (!confirm(`¿Rechazar y eliminar completamente el alta de ${nombre}? Se borrará la foto temporal y los fichajes asociados.`)) return;
+      await apiPost('/admin/altas_pendientes/cancelar', { persona_id: id });
+      await actualizarEstado(true);
+    }
+    async function resetearPinPersona(id, nombre) {
+      if (!confirm(`¿Invalidar el PIN actual de ${nombre} y generar un código temporal (15 min)?`)) return;
+      const res = await apiPost('/admin/reset_pin', { persona_id: id });
+      if (!res.ok) { alert(res.error || 'Error reseteando PIN'); return; }
+      document.getElementById('reset-codigo-nombre').textContent = `Integrante: ${nombre}`;
+      document.getElementById('reset-codigo-valor').textContent = res.codigo_temporal;
+      document.getElementById('modal-reset-codigo').classList.add('abierto');
+      await actualizarEstado(true);
+    }
+    async function cambiarRolPersona(id, rol) {
+      const res = await apiPost('/admin/rol', { persona_id: id, rol });
+      if (!res.ok) alert(res.error || 'No se pudo actualizar el rol');
+      await actualizarEstado(true);
+    }
+
+    // ---- MI PORTAL (DATOS PROPIOS + CAMBIAR PIN) ----
+    async function cargarMiPortal() {
+      const { ok, data } = await apiGet('/api/mi-perfil?dias=30');
+      if (!ok || !data.ok) return;
+      const u = data.usuario || {};
+      const pf = data.perfil || {};
+      const st = data.estadisticas || {};
+      const tot = st.totales || {};
+      document.getElementById('badge-mi-rol').textContent = String(u.rol || 'Integrante').toUpperCase();
+      document.getElementById('mi-resumen-datos').innerHTML =
+        `<div><strong>${escHtml(u.nombre)}</strong> · Legajo: <strong>${escHtml(u.legajo || '-')}</strong></div>` +
+        `<div style="color:var(--muted); margin-top:4px;">Proyecto: ${escHtml(pf.proyecto || u.proyecto || 'LIS')} · Vectores 3D: ${pf.cantidad_embeddings || 0}</div>`;
+      document.getElementById('mi-horas-badge').textContent = `${tot.horas_totales || 0} h (30 días)`;
+      document.getElementById('mi-kpis').innerHTML =
+        `<span>Sesiones: <strong>${tot.ingresos_totales || 0}</strong></span>` +
+        `<span>Préstamos activos: <strong>${(data.mis_prestamos || []).length}</strong></span>`;
+      const evs = data.mis_eventos || [];
+      document.getElementById('mi-tabla-eventos').innerHTML = evs.length
+        ? evs.map(e => `<tr><td>${escHtml((e.t || '').replace('T', ' ').slice(0, 19))}</td><td><span class="badge ${e.tipo === 'entrada' ? 'badge-green' : 'badge-blue'}">${escHtml(e.tipo)}</span></td><td>${escHtml(e.metodo)}</td><td>${escHtml(e.origen)}</td></tr>`).join('')
+        : `<tr><td colspan="4" style="text-align:center; color:var(--muted);">Sin movimientos registrados aún</td></tr>`;
+      const prs = data.mis_prestamos || [];
+      document.getElementById('mi-lista-prestamos').innerHTML = prs.length
+        ? prs.map(p => `<div class="loan-row"><strong>${escHtml(p.nombre_objeto)}</strong><span>desde ${escHtml((p.desde || '').slice(0, 16))}</span></div>`).join('')
+        : `<span style="color:var(--muted);">No tenés equipos retirados actualmente.</span>`;
+    }
+    async function cambiarMiPin() {
+      const pin_actual = document.getElementById('inp-pin-actual').value.trim();
+      const nuevo_pin = document.getElementById('inp-pin-nuevo').value.trim();
+      const rep = document.getElementById('inp-pin-repetir').value.trim();
+      const box = document.getElementById('msg-cambiar-pin');
+      if (nuevo_pin !== rep) {
+        box.style.color = 'var(--bad)';
+        box.textContent = 'Los PINs nuevos no coinciden.';
+        return;
+      }
+      const res = await apiPost('/auth/cambiar_pin', { pin_actual, nuevo_pin });
+      if (res.ok) {
+        box.style.color = 'var(--ok)';
+        box.textContent = res.mensaje || 'PIN actualizado.';
+        document.getElementById('inp-pin-actual').value = '';
+        document.getElementById('inp-pin-nuevo').value = '';
+        document.getElementById('inp-pin-repetir').value = '';
+      } else {
+        box.style.color = 'var(--bad)';
+        box.textContent = res.error || 'No se pudo cambiar el PIN.';
+      }
+    }
+    async function reenrolarMiRostro() {
+      const nom = estadoGlobal?.sesion?.usuario?.nombre;
+      if (nom) await iniciarEnrolamientoGuiado(nom, 5);
+    }
+
+    // ---- ESTADÍSTICAS REALES (SOLO ENCARGADOS) + EXPORTAR CSV EXCEL ----
+    async function cargarEstadisticasAdmin() {
+      const esEnc = Boolean(estadoGlobal?.sesion?.es_encargado);
+      const gate = document.getElementById('estadisticas-gate');
+      const cont = document.getElementById('estadisticas-contenido');
+      const btnMi = document.getElementById('btn-ir-mi-portal-desde-stats');
+      if (btnMi) btnMi.style.display = estadoGlobal?.sesion?.autenticado ? 'inline-block' : 'none';
+      if (!esEnc) {
+        gate.style.display = 'flex';
+        cont.style.display = 'none';
+        return;
+      }
+      gate.style.display = 'none';
+      cont.style.display = 'block';
+      const dias = document.getElementById('sel-stats-dias')?.value || '30';
+      const { ok, data } = await apiGet(`/api/estadisticas?dias=${encodeURIComponent(dias)}`);
+      if (!ok || !data.ok) return;
+      const s = data.estadisticas || {};
+      const tot = s.totales || {};
+      document.getElementById('est-horas-totales').textContent = `${tot.horas_totales ?? 0} h`;
+      document.getElementById('est-ingresos-totales').textContent = tot.ingresos_totales ?? 0;
+      document.getElementById('est-personas-activas').textContent = tot.personas_activas ?? 0;
+      document.getElementById('est-visitas-guest').textContent = tot.visitas_guest ?? 0;
+      document.getElementById('est-minutos-guest').textContent = `${tot.minutos_guest ?? 0} min acumulados`;
+
+      const metEntries = Object.entries(s.distribucion_metodos || {}).sort((a, b) => b[1] - a[1]);
+      if (metEntries.length) {
+        const sumMet = metEntries.reduce((acc, x) => acc + x[1], 0) || 1;
+        document.getElementById('est-metodo-top').textContent = `${Math.round((metEntries[0][1] / sumMet) * 100)}% ${metEntries[0][0]}`;
+        document.getElementById('est-metodo-sub').textContent = `${metEntries[0][1]} de ${sumMet} ingresos`;
+      } else {
+        document.getElementById('est-metodo-top').textContent = '-';
+      }
+
+      // SVG 1: Horas por día
+      const diasArr = s.horas_por_dia || [];
+      const svgDia = document.getElementById('svg-horas-dia');
+      if (!diasArr.length) {
+        svgDia.innerHTML = `<text x="210" y="95" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.6" font-family="monospace">Sin sesiones cerradas en el período</text>`;
+      } else {
+        const maxH = Math.max(1, ...diasArr.map(d => d.horas));
+        const bw = Math.max(12, Math.min(34, Math.floor(350 / diasArr.length) - 6));
+        const step = 360 / diasArr.length;
+        svgDia.innerHTML =
+          `<line x1="34" y1="15" x2="34" y2="152" stroke="currentColor" stroke-opacity="0.3"/>` +
+          `<line x1="34" y1="152" x2="404" y2="152" stroke="currentColor" stroke-opacity="0.35"/>` +
+          diasArr.map((d, i) => {
+            const hPx = Math.round((d.horas / maxH) * 120);
+            const x = Math.round(42 + i * step);
+            const y = 152 - hPx;
+            return `<rect x="${x}" y="${y}" width="${bw}" height="${hPx}" fill="var(--accent)" fill-opacity="0.82"/>` +
+              `<text x="${x + bw / 2}" y="${Math.max(12, y - 4)}" text-anchor="middle" font-size="9" fill="currentColor" font-family="monospace">${d.horas}h</text>` +
+              `<text x="${x + bw / 2}" y="168" text-anchor="middle" font-size="8" fill="currentColor" opacity="0.7" font-family="monospace">${d.fecha.slice(5)}</text>`;
+          }).join('');
+      }
+
+      // SVG 2: Ocupación por hora
+      const hrs = (s.ocupacion_horaria || []).filter(x => x.hora >= 7 && x.hora <= 22);
+      const svgHr = document.getElementById('svg-ocupacion-hora');
+      const maxIng = Math.max(1, ...hrs.map(x => x.ingresos));
+      const pts = hrs.map((x, i) => {
+        const px = Math.round(40 + (i / Math.max(1, hrs.length - 1)) * 355);
+        const py = Math.round(150 - (x.ingresos / maxIng) * 118);
+        return { x: px, y: py, h: x.hora, v: x.ingresos };
+      });
+      svgHr.innerHTML =
+        `<line x1="34" y1="15" x2="34" y2="150" stroke="currentColor" stroke-opacity="0.3"/>` +
+        `<line x1="34" y1="150" x2="404" y2="150" stroke="currentColor" stroke-opacity="0.35"/>` +
+        `<polyline points="${pts.map(p => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="var(--ok)" stroke-width="2.5"/>` +
+        pts.map((p, idx) =>
+          `<circle cx="${p.x}" cy="${p.y}" r="${p.v > 0 ? 3.5 : 2}" fill="var(--ok)"/>` +
+          (idx % 3 === 0 ? `<text x="${p.x}" y="168" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7" font-family="monospace">${String(p.h).padStart(2, '0')}h</text>` : '')
+        ).join('');
+
+      // Barras método / proyecto
+      const sumM = metEntries.reduce((a, b) => a + b[1], 0) || 1;
+      const proyEntries = Object.entries(s.horas_por_proyecto || {});
+      const sumP = proyEntries.reduce((a, b) => a + b[1], 0) || 1;
+      document.getElementById('est-barras-metodo-proy').innerHTML =
+        (metEntries.length ? metEntries.map(([k, v]) => {
+          const pct = Math.round((v / sumM) * 100);
+          return `<div><div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.74rem; margin-bottom:3px;"><span>${escHtml(k)}</span><strong>${pct}% (${v})</strong></div><div style="height:8px; background:var(--surface-alt); border:1px solid var(--border);"><div style="width:${pct}%; height:100%; background:var(--ok);"></div></div></div>`;
+        }).join('') : '<div style="color:var(--muted); font-size:0.78rem;">Sin datos de métodos</div>') +
+        `<div style="border-top:1px solid var(--border); padding-top:8px;">` +
+        (proyEntries.length ? proyEntries.map(([k, v]) => {
+          const pct = Math.round((v / sumP) * 100);
+          return `<div style="margin-bottom:6px;"><div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.74rem; margin-bottom:3px;"><span>Proyecto ${escHtml(k)}</span><strong>${v} h (${pct}%)</strong></div><div style="height:8px; background:var(--surface-alt); border:1px solid var(--border);"><div style="width:${pct}%; height:100%; background:var(--accent);"></div></div></div>`;
+        }).join('') : '<div style="color:var(--muted); font-size:0.78rem;">Sin horas por proyecto</div>') +
+        `</div>`;
+
+      // Tabla personas reales
+      const pers = s.resumen_personas || [];
+      document.getElementById('est-tabla-personas').innerHTML = pers.length
+        ? pers.map(p => `<tr><td><strong>${escHtml(p.nombre)}</strong></td><td>${escHtml(p.legajo || '-')}</td><td>${p.sesiones}</td><td><strong>${p.horas_totales} h</strong></td></tr>`).join('')
+        : `<tr><td colspan="4" style="text-align:center; color:var(--muted);">Sin actividad en el período</td></tr>`;
+
+      // Tabla Guest
+      const vis = (s.visitas_guest || {}).registros || [];
+      document.getElementById('est-tabla-guest').innerHTML = vis.length
+        ? vis.map(v => `<tr><td><strong>${escHtml(v.nombre)}</strong></td><td>${escHtml(v.motivo)}</td><td>${escHtml(v.responsable || '-')}</td><td>${escHtml((v.entrada || '').replace('T', ' ').slice(0, 16))}</td><td>${v.minutos} min</td></tr>`).join('')
+        : `<tr><td colspan="5" style="text-align:center; color:var(--muted);">Sin visitas registradas</td></tr>`;
+    }
+
+    function exportarEstadisticasExcel() {
+      const dias = document.getElementById('sel-stats-dias')?.value || '30';
+      window.location.href = `/api/estadisticas/exportar.csv?dias=${encodeURIComponent(dias)}`;
     }
 
     async function tocarSensorTouch() {
@@ -2821,40 +3515,73 @@
       actualizarEstado();
     }
 
-    async function guardarPerfil(enrolarEnCamara) {
+    function _datosFormularioAlta() {
       const nombre = document.getElementById('inp-nombre').value.trim();
-      const rol = document.getElementById('inp-rol').value;
-      const pin = document.getElementById('inp-pin').value.trim() || '1234';
+      const legajo = document.getElementById('inp-legajo').value.trim();
+      const proyecto = document.getElementById('inp-proyecto-alta')?.value.trim() || 'LIS';
+      const rol = document.getElementById('inp-rol')?.value || 'Integrante';
+      const pinPend = Boolean(document.getElementById('inp-pin-pendiente')?.checked);
+      const pin = document.getElementById('inp-pin').value.trim();
       const consentimiento = document.getElementById('inp-consentimiento').checked;
-      if (!nombre) { alert('Indique el nombre y apellido del integrante.'); return; }
-      const res = await apiPost('/perfiles', {
-        nombre, rol, pin, consentimiento, enrolar_en_camara: enrolarEnCamara
-      });
+      return { nombre, legajo, proyecto, rol, pin_pendiente: pinPend, pin, consentimiento };
+    }
+
+    async function guardarPerfil(enrolarEnCamara) {
+      const d = _datosFormularioAlta();
+      if (!d.nombre) { alert('Indique el nombre y apellido del integrante.'); return; }
+      if (!d.pin_pendiente && !/^\d{4,8}$/.test(d.pin)) {
+        alert('Ingresá un PIN numérico de 4 a 8 dígitos (o marcá definir en primer ingreso).');
+        return;
+      }
+      const payload = {
+        nombre: d.nombre,
+        legajo: d.legajo,
+        proyecto: d.proyecto,
+        rol: d.rol,
+        pin_pendiente: d.pin_pendiente,
+        consentimiento: d.consentimiento,
+        enrolar_en_camara: enrolarEnCamara
+      };
+      if (!d.pin_pendiente) payload.pin = d.pin;
+      const res = await apiPost('/perfiles', payload);
       if (!res.ok) { alert(res.error || 'Error al registrar el perfil'); return; }
       document.getElementById('inp-nombre').value = '';
+      document.getElementById('inp-legajo').value = '';
+      document.getElementById('inp-pin').value = '';
       if (enrolarEnCamara) {
         cambiarVista('pared', document.querySelectorAll('.tab-btn')[0]);
       }
-      actualizarEstado();
+      actualizarEstado(true);
     }
 
     async function guardarPerfilGuiado(poses = 5) {
-      const nombre = document.getElementById('inp-nombre').value.trim();
-      const rol = document.getElementById('inp-rol').value;
-      const pin = document.getElementById('inp-pin').value.trim() || '1234';
-      const consentimiento = document.getElementById('inp-consentimiento').checked;
-      if (!nombre) { alert('Indique el nombre y apellido del integrante.'); return; }
-      if (!consentimiento) {
+      const d = _datosFormularioAlta();
+      if (!d.nombre) { alert('Indique el nombre y apellido del integrante.'); return; }
+      if (!d.pin_pendiente && !/^\d{4,8}$/.test(d.pin)) {
+        alert('Ingresá un PIN numérico de 4 a 8 dígitos (o marcá definir en primer ingreso).');
+        return;
+      }
+      if (!d.consentimiento) {
         alert('Se requiere el consentimiento del integrante para calcular descriptores vectoriales.');
         return;
       }
-      const res = await apiPost('/perfiles/alta_guiada', {
-        nombre, rol, pin, consentimiento, poses
-      });
+      const payload = {
+        nombre: d.nombre,
+        legajo: d.legajo,
+        proyecto: d.proyecto,
+        rol: d.rol,
+        pin_pendiente: d.pin_pendiente,
+        consentimiento: d.consentimiento,
+        poses
+      };
+      if (!d.pin_pendiente) payload.pin = d.pin;
+      const res = await apiPost('/perfiles/alta_guiada', payload);
       if (!res.ok) { alert(res.error || 'Error al iniciar alta guiada'); return; }
       document.getElementById('inp-nombre').value = '';
+      document.getElementById('inp-legajo').value = '';
+      document.getElementById('inp-pin').value = '';
       cambiarVista('pared', document.querySelectorAll('.tab-btn')[0]);
-      actualizarEstado();
+      actualizarEstado(true);
     }
 
     async function iniciarEnrolamientoGuiado(nombre, poses = 5) {
@@ -2925,8 +3652,13 @@
 
     let _pinKioscoValor = '';
     function _renderDisplayPinKiosco() {
-      const disp = document.getElementById('modal-pin-display');
-      if (disp) disp.textContent = _pinKioscoValor.length ? '•'.repeat(_pinKioscoValor.length) : '----';
+      const inp = document.getElementById('modal-pin-input');
+      if (inp && inp.value !== _pinKioscoValor) inp.value = _pinKioscoValor;
+    }
+    function alCambiarInputPinKiosco(el) {
+      const limpio = String(el.value || '').replace(/\D/g, '').slice(0, 8);
+      if (el.value !== limpio) el.value = limpio;
+      _pinKioscoValor = limpio;
     }
     function abrirModalPin() {
       _pinKioscoValor = '';
@@ -2935,6 +3667,7 @@
       if (msg) msg.textContent = '';
       const modal = document.getElementById('modal-pin-kiosco');
       if (modal) modal.classList.add('abierto');
+      setTimeout(() => document.getElementById('modal-pin-input')?.focus(), 40);
     }
     function cerrarModalPin() {
       const modal = document.getElementById('modal-pin-kiosco');
@@ -2945,16 +3678,47 @@
         _pinKioscoValor = '';
       } else if (tecla === 'DEL') {
         _pinKioscoValor = _pinKioscoValor.slice(0, -1);
-      } else if (_pinKioscoValor.length < 12) {
+      } else if (/^\d$/.test(String(tecla)) && _pinKioscoValor.length < 8) {
         _pinKioscoValor += String(tecla);
       }
       _renderDisplayPinKiosco();
+      document.getElementById('modal-pin-input')?.focus();
     }
+    document.addEventListener('keydown', (e) => {
+      const modal = document.getElementById('modal-pin-kiosco');
+      if (!modal || !modal.classList.contains('abierto')) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cerrarModalPin();
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        enviarPinKiosco('entrada');
+        return;
+      }
+      const inp = document.getElementById('modal-pin-input');
+      if (document.activeElement !== inp) {
+        if (/^\d$/.test(e.key)) {
+          e.preventDefault();
+          teclaModalPin(e.key);
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          teclaModalPin('DEL');
+        } else if (e.key === 'Delete') {
+          e.preventDefault();
+          teclaModalPin('CLR');
+        }
+      }
+    });
     async function enviarPinKiosco(tipo) {
+      const inp = document.getElementById('modal-pin-input');
+      if (inp) _pinKioscoValor = String(inp.value || '').replace(/\D/g, '').slice(0, 8);
       const box = document.getElementById('modal-pin-msg');
-      if (!_pinKioscoValor) {
+      if (!_pinKioscoValor || _pinKioscoValor.length < 4 || _pinKioscoValor.length > 8) {
         box.style.color = 'var(--warn)';
-        box.textContent = 'Ingresá tu código PIN con el teclado.';
+        box.textContent = 'Ingresá un PIN de 4 a 8 dígitos.';
+        inp?.focus();
         return;
       }
       const res = await apiPost('/auth/pin', {
@@ -3021,13 +3785,94 @@
     }
 
     let enCursoEstado = false;
-    async function actualizarEstado() {
+    async function actualizarEstado(tocarActividad = false) {
       if (enCursoEstado) return;
       enCursoEstado = true;
       try {
-        const r = await fetch('/state');
+        const r = await fetch(tocarActividad ? '/state?tocar=1' : '/state', { credentials: 'same-origin' });
         const st = await r.json();
         estadoGlobal = st;
+
+        // Sincronización de Sesión & Roles + Modo Local vs Remoto
+        const sesInfo = st.sesion || {};
+        const aut = Boolean(sesInfo.autenticado);
+        const esEnc = Boolean(sesInfo.es_encargado);
+        const esLocal = st.cliente_local !== false;
+        const usr = sesInfo.usuario || null;
+        if (estabaAutenticado && !aut) {
+          if (esLocal) {
+            cambiarVista('pared', document.querySelector('.tab-btn[data-tab="pared"]'));
+          } else {
+            cambiarVista('remoto-login', null);
+          }
+        }
+        estabaAutenticado = aut;
+        aplicarModoCliente(esLocal, aut, esEnc, st.avisos || []);
+
+        const chipSes = document.getElementById('chip-usuario-sesion');
+        const btnLogin = document.getElementById('btn-auth-login');
+        const btnLogout = document.getElementById('btn-auth-logout');
+        const tabMi = document.getElementById('tab-mi-portal');
+        const pendientesArr = st.altas_pendientes || [];
+        const badgePendTop = document.getElementById('badge-pendientes-top');
+
+        if (aut && usr) {
+          chipSes.style.display = 'inline-flex';
+          chipSes.innerHTML = `<strong>${escHtml(usr.nombre)}</strong> <span>[${escHtml(usr.rol)}]</span>`;
+          btnLogin.style.display = 'none';
+          btnLogout.style.display = 'inline-block';
+          if (tabMi) tabMi.style.display = 'inline-flex';
+        } else {
+          chipSes.style.display = 'none';
+          btnLogin.style.display = 'inline-block';
+          btnLogin.textContent = '[ INICIAR SESIÓN ]';
+          btnLogout.style.display = 'none';
+          if (tabMi) tabMi.style.display = 'none';
+        }
+
+        if (esEnc && pendientesArr.length > 0) {
+          badgePendTop.style.display = 'inline-flex';
+          badgePendTop.textContent = `${pendientesArr.length} ALTA PENDIENTE`;
+        } else {
+          badgePendTop.style.display = 'none';
+        }
+
+        // Visibilidad condicional en Padrón y Alcance de Bitácora
+        const bloqEnc = document.getElementById('bloque-campos-encargado');
+        const avisoOpt = document.getElementById('aviso-alta-optimista');
+        const pnlNom = document.getElementById('panel-nomina-padron');
+        const pnlRestr = document.getElementById('panel-padron-restringido');
+        const pnlPend = document.getElementById('panel-altas-pendientes');
+        const mostrarAdmin = esEnc;
+        if (bloqEnc) bloqEnc.style.display = mostrarAdmin ? 'flex' : 'none';
+        if (avisoOpt) avisoOpt.style.display = mostrarAdmin ? 'none' : 'block';
+        if (pnlNom) pnlNom.style.display = mostrarAdmin ? 'flex' : 'none';
+        if (pnlRestr) pnlRestr.style.display = mostrarAdmin ? 'none' : 'flex';
+        if (pnlPend) {
+          pnlPend.style.display = (esEnc && pendientesArr.length > 0) ? 'flex' : 'none';
+          document.getElementById('cnt-altas-pendientes').textContent = `${pendientesArr.length} PENDIENTES`;
+          document.getElementById('lista-altas-pendientes').innerHTML = pendientesArr.map(ap => `
+            <div class="pendiente-card">
+              <div style="display:flex; align-items:center; gap:10px;">
+                ${ap.tiene_foto ? `<img class="pendiente-foto" src="/admin/altas_pendientes/${encodeURIComponent(ap.id)}/foto?t=${Date.now()}" alt="${escHtml(ap.nombre)}" />` : `<div class="avatar-mono">${obtenerIniciales(ap.nombre)}</div>`}
+                <div>
+                  <strong style="font-size:0.9rem;">${escHtml(ap.nombre)}</strong>
+                  <div style="font-family:var(--font-mono); font-size:0.7rem; color:var(--muted);">
+                    Legajo: ${escHtml(ap.legajo || '-')} · ${escHtml((ap.fecha_alta || '').replace('T', ' ').slice(0, 16))}
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button class="btn btn-green btn-sm" onclick="aprobarAltaPendiente('${escHtml(ap.id)}')">Aprobar</button>
+                <button class="btn btn-red btn-sm" onclick="cancelarAltaPendiente('${escHtml(ap.id)}', '${escHtml(ap.nombre)}')">Cancelar y borrar</button>
+              </div>
+            </div>
+          `).join('');
+        }
+        const badgeAlc = document.getElementById('badge-alcance-eventos');
+        if (badgeAlc) {
+          badgeAlc.textContent = mostrarAdmin ? '[ HISTÓRICO · JSONL ]' : '[ HOY · SOLO DÍA ACTUAL ]';
+        }
 
         const totalEv = st.total_eventos_validos || 0;
         const fpsVal = (st.camara_runtime?.fps || 0).toFixed(1);
@@ -3234,12 +4079,6 @@
           ultimoBeepTs = lcd.ultimo_beep.t;
         }
 
-        // Telemetría ambiental
-        const amb = st.ambiente || {};
-        document.getElementById('val-temp').textContent = `${amb.temperatura ?? 22.5} °C`;
-        document.getElementById('val-luz').textContent = `${amb.luz ?? amb.lux ?? 340} lx`;
-        document.getElementById('val-ruido').textContent = `${amb.sonido ?? amb.ruido ?? 38} dB`;
-
         // Nómina de presentes
         const presentesArr = Object.values(st.presentes || {});
         document.getElementById('cnt-presentes').textContent = presentesArr.length;
@@ -3263,6 +4102,26 @@
               <button class="btn btn-outline btn-sm" onclick="registrarAccesoManual('${p.nombre}', 'salida')">Registrar egreso</button>
             </div>
           `).join('');
+        }
+
+        // Invitados hoy (Modo Guest sin biometría)
+        const invArr = Object.values(st.invitados_presentes || {});
+        const contInv = document.getElementById('lista-invitados');
+        if (contInv) {
+          if (invArr.length === 0) {
+            contInv.innerHTML = `<div class="empty-state" style="padding:7px;">[ SIN INVITADOS EN SALA ]</div>`;
+          } else {
+            contInv.innerHTML = invArr.map(inv => `
+              <div class="loan-row" style="border-left:3px solid var(--amber);">
+                <div>
+                  <strong>${escHtml(inv.nombre)}</strong>
+                  <span class="badge badge-amber" style="margin-left:5px;">${escHtml(inv.motivo)}</span>
+                  ${inv.responsable ? `<small style="color:var(--muted); margin-left:4px;">· resp: ${escHtml(inv.responsable)}</small>` : ''}
+                </div>
+                <button class="btn btn-outline btn-sm" onclick="marcarSalidaGuest('${escHtml(inv.visita_id)}', '${escHtml(inv.nombre)}')">Salida</button>
+              </div>
+            `).join('');
+          }
         }
 
         // Préstamos activos
@@ -3291,62 +4150,80 @@
           contEvs.innerHTML = `<div class="empty-state" style="border:0;">[ SIN EVENTOS EN BITÁCORA ]</div>`;
         } else {
           contEvs.innerHTML = evs.map(e => {
-            const badgeClass = e.tipo === 'entrada'
+            const badgeClass = (e.tipo === 'entrada' || e.tipo === 'visita_entrada')
               ? 'badge-green'
-              : (e.tipo === 'salida' ? 'badge-blue' : (e.tipo === 'retiro' ? 'badge-amber' : 'badge-neutral'));
+              : ((e.tipo === 'salida' || e.tipo === 'visita_salida') ? 'badge-blue' : (e.tipo === 'retiro' ? 'badge-amber' : 'badge-neutral'));
             const hora = (e.t || '').slice(11, 19) || '--:--:--';
             const distTxt = e.distancia !== null && e.distancia !== undefined ? ` · d=${Number(e.distancia).toFixed(2)}` : '';
+            const subj = (e.meta && e.meta.nombre) ? e.meta.nombre : (e.persona_id || e.objeto_id || 'SALA LIS');
             return `
               <div class="event-row">
                 <span class="event-time">${hora}</span>
-                <span class="badge ${badgeClass}">${e.tipo}</span>
+                <span class="badge ${badgeClass}">${escHtml(e.tipo)}</span>
                 <div class="event-details">
-                  <span class="event-subject">${e.persona_id || e.objeto_id || 'SALA LIS'}</span>
-                  <span class="event-origin">${e.origen} · ${e.metodo}${distTxt}</span>
+                  <span class="event-subject">${escHtml(subj)}</span>
+                  <span class="event-origin">${escHtml(e.origen)} · ${escHtml(e.metodo)}${distTxt}</span>
                 </div>
               </div>
             `;
           }).join('');
         }
 
-        // Tabla de Perfiles
+        // Tabla de Perfiles (con Legajo, Reset PIN con código temporal y rol)
         const perfiles = st.perfiles || [];
         const actMap = st.personas_actividad || {};
         document.getElementById('tabla-perfiles').innerHTML = perfiles.map(pf => {
           const act = actMap[pf.nombre] || {};
           const dentro = !!act.dentro;
+          const esPend = pf.estado_alta === 'pendiente';
           return `
             <tr>
-              <td><strong>${pf.nombre}</strong></td>
-              <td>${pf.rol} <span style="color:var(--muted);">(${pf.proyecto})</span></td>
+              <td>
+                <strong>${escHtml(pf.nombre)}</strong>
+                ${esPend ? '<span class="badge badge-amber" style="margin-left:4px;">PENDIENTE</span>' : ''}
+              </td>
+              <td style="font-family:var(--font-mono); font-size:0.74rem;">${escHtml(pf.legajo || '-')}</td>
+              <td>
+                <select style="width:auto; padding:2px 6px; font-size:0.72rem;" onchange="cambiarRolPersona('${escHtml(pf.id)}', this.value)">
+                  <option value="Integrante" ${pf.rol === 'Integrante' ? 'selected' : ''}>Integrante</option>
+                  <option value="Encargado" ${pf.rol === 'Encargado' ? 'selected' : ''}>Encargado</option>
+                  <option value="Docente" ${pf.rol === 'Docente' ? 'selected' : ''}>Docente</option>
+                </select>
+                <small style="color:var(--muted); margin-left:4px;">(${escHtml(pf.proyecto)})</small>
+              </td>
               <td>
                 <span class="badge ${pf.cantidad_embeddings >= 3 ? 'badge-blue' : 'badge-amber'}">
-                  ${pf.cantidad_embeddings} vectores
+                  ${pf.cantidad_embeddings} vec
                 </span>
               </td>
               <td>
                 <span class="badge ${dentro ? 'badge-green' : 'badge-neutral'}">${dentro ? 'EN SALA' : 'AUSENTE'}</span>
-                <small style="font-family:var(--font-mono); color:var(--muted); margin-left:6px;">${act.minutos_hoy || 0} min hoy</small>
+                <small style="font-family:var(--font-mono); color:var(--muted); margin-left:4px;">${act.minutos_hoy || 0}m</small>
               </td>
-              <td style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="btn btn-green btn-sm" onclick="iniciarEnrolamientoGuiado('${pf.nombre}', 5)">Poses guiadas</button>
-                <button class="btn btn-outline btn-sm" onclick="dispararEnrolamiento('${pf.nombre}')">Capturar 5 muestras</button>
-                <button class="btn btn-outline btn-sm" onclick="registrarAccesoManual('${pf.nombre}', '${dentro ? 'salida' : 'entrada'}')">
-                  ${dentro ? 'Registrar egreso' : 'Registrar ingreso'}
+              <td style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button class="btn btn-green btn-sm" onclick="iniciarEnrolamientoGuiado('${escHtml(pf.nombre)}', 5)">Poses 3D</button>
+                <button class="btn btn-outline btn-sm" onclick="resetearPinPersona('${escHtml(pf.id)}', '${escHtml(pf.nombre)}')">Reset PIN</button>
+                <button class="btn btn-outline btn-sm" onclick="registrarAccesoManual('${escHtml(pf.nombre)}', '${dentro ? 'salida' : 'entrada'}')">
+                  ${dentro ? 'Egreso' : 'Ingreso'}
                 </button>
-                <button class="btn btn-red btn-sm" onclick="eliminarPerfil('${pf.nombre}')">Dar de baja</button>
+                <button class="btn btn-red btn-sm" onclick="eliminarPerfil('${escHtml(pf.nombre)}')">Baja</button>
               </td>
             </tr>
           `;
         }).join('');
 
-        // Actualizar selectores
+        // Actualizar selectores (en puerta usa presentes si el padrón está protegido)
         const selPin = document.getElementById('sel-persona-pin');
         const selInvP = document.getElementById('sel-persona-inv');
-        if (selPin.options.length !== perfiles.length + 1) {
-          const opts = perfiles.map(p => `<option value="${p.nombre}">${p.nombre}</option>`).join('');
+        const nombresDisp = perfiles.length
+          ? perfiles.map(p => p.nombre)
+          : presentesArr.map(p => p.nombre);
+        const claveOpts = nombresDisp.join('|');
+        if (selPin.dataset.clave !== claveOpts) {
+          const opts = nombresDisp.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
           selPin.innerHTML = `<option value="">Detectar automáticamente por PIN</option>` + opts;
-          selInvP.innerHTML = opts;
+          selInvP.innerHTML = opts || `<option value="LIS">Equipo LIS</option>`;
+          selPin.dataset.clave = claveOpts;
         }
 
         const catalogo = st.catalogo_inventario || [];
@@ -3409,6 +4286,8 @@
           selHs1.disabled = esEdgeFace;
           selHs1.title = esEdgeFace ? 'Resolución nativa fija 112×112 px en EdgeFace-S' : '';
         }
+        const filaTensor = document.getElementById('fila-tensor-hotswap');
+        if (filaTensor) filaTensor.style.display = esEdgeFace ? 'none' : 'flex';
         const selHs2 = document.getElementById('sel-hotswap-res-alta');
         if (selHs2) {
           if (document.activeElement !== selHs2) selHs2.value = String(esEdgeFace ? 112 : resActiva);
@@ -3427,8 +4306,8 @@
     // Inicializar módulo de desglose isométrico y bucle de telemetría
     renderizarBotonesCapasIso();
     aplicarTransformacionesIso();
-    setInterval(actualizarEstado, 1000);
-    actualizarEstado();
+    setInterval(() => actualizarEstado(false), 1200);
+    actualizarEstado(false);
   </script>
 </body>
 </html>

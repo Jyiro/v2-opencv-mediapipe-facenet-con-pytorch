@@ -1,0 +1,27 @@
+# Unidad systemd de ejemplo para Nodo de Borde LIS en Linux Mint
+# Instalación:
+#   1) Ajustar User y rutas reales (/home/<usuario>/...)
+#   2) sudo cp docs/lis-acceso.service /etc/systemd/system/lis-acceso.service
+#   3) sudo systemctl daemon-reload && sudo systemctl enable --now lis-acceso
+#
+# Recomendado en /etc/default/grub (GRUB_CMDLINE_LINUX_DEFAULT) para evitar
+# cortes USB tras largos períodos en Stand-by: usbcore.autosuspend=-1
+
+[Unit]
+Description=Plataforma Control de Acceso LIS (Kinect + EdgeFace ONNX + Portero HTTP)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lis
+WorkingDirectory=/home/lis/Reconocimiento-Facial-LIS/opencv-mediapipe-facenet-con-pytorch
+ExecStartPre=-/usr/bin/git pull --ff-only
+ExecStart=/home/lis/Reconocimiento-Facial-LIS/opencv-mediapipe-facenet-con-pytorch/.venv-lis/bin/python /home/lis/Reconocimiento-Facial-LIS/opencv-mediapipe-facenet-con-pytorch/iniciar_demo.py --sin-ventana
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
+
