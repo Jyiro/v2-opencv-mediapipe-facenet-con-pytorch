@@ -6,7 +6,10 @@ import os
 import sys
 import threading
 import time
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11 (ej. Linux Mint 21 / Python 3.10)
+    import tomli as tomllib  # type: ignore[import-not-found,no-redef]
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path

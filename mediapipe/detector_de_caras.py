@@ -2,7 +2,10 @@ from __future__ import annotations
 import logging
 import sys
 import time
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11 (ej. Linux Mint 21 / Python 3.10)
+    import tomli as tomllib  # type: ignore[import-not-found,no-redef]
 from pathlib import Path
 from typing import Any
 

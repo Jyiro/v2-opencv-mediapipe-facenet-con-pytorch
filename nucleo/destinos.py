@@ -76,9 +76,10 @@ class DestinoCSV(DestinoDeEventos):
             return True
 
         pid = evento.get("persona_id") or "N/A"
-        t_str = evento.get("t", "")
+        t_str = str(evento.get("t", "") or "")
+        t_norm = t_str[:-1] + "+00:00" if t_str.endswith("Z") else t_str
         try:
-            dt = datetime.fromisoformat(t_str)
+            dt = datetime.fromisoformat(t_norm)
         except Exception:
             dt = datetime.now()
 
